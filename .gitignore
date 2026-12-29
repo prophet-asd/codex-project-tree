@@ -1,0 +1,21 @@
+# Private Project Tree state
+ProjectTreeData/
+tree.json
+view.json
+session.json
+sidebar-before*.json
+project-tree-*.json
+项目树-*.json
+*.lock
+*.tmp
+*.log
+
+# Local environments, credentials and release builds
+.env
+.env.*
+.codex/
+node_modules/
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini

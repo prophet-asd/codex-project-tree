@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23137867'/%3E%3Cpath d='M8 10h9l3 4h12v16H8z' stroke='white' fill='none' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<title>Project Tree</title>
+</head>
+<body>
+<div id="shade"></div>
+<aside id="rail" data-aria="navigation" aria-label="Project navigation">
+  <div class="brand">
+    <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#127963"/><path fill="#87dcc0" d="M7 9.5Q7 8 9 8h6l3 3h9q2 0 2 2v10H7Z"/><path d="M7 16a2 2 0 0 1 2-2h18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2Z" fill="white"/><path d="M13 18v4h5m-5-4h3m2 4h4" stroke="#127963" stroke-width="1.65" stroke-linecap="round" fill="none"/></svg>
+    <span data-text="app">Project Tree</span><button class="icon mobile end" data-act="rail" data-title="hideNav" title="Close navigation" data-i="close"></button>
+  </div>
+  <div id="quick"></div>
+  <div class="subhead"><span data-text="folders">Folders</span><button class="icon end" data-act="fold" data-title="collapseAll" title="Collapse all" id="fold"></button><button class="icon" data-act="create" data-id="" data-title="newTop" title="New top-level folder" data-i="plus"></button></div>
+  <nav id="folders" data-aria="folders" aria-label="Folders"></nav>
+  <div class="foot">
+    <button class="rowbtn" data-act="tools"><span data-i="box"></span><span data-text="help">Backups &amp; help</span></button>
+    <label class="language">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+      <span data-text="language">Language</span>
+      <select id="language">
+        <option value="auto" data-text="auto">Automatic</option>
+        <option value="en" lang="en">English</option>
+        <option value="zh" lang="zh-CN">简体中文</option>
+      </select>
+    </label>
+    <div class="save"><i></i><span id="status">Connecting…</span></div>
+  </div>
+</aside>
+<main>
+  <header>
+    <button class="icon mobile" data-act="rail" data-title="showNav" title="Show folders" data-i="menu"></button>
+    <label class="search"><span data-i="search"></span><input type="search" autocomplete="off" data-placeholder="search" placeholder="Search projects, paths or folders" data-aria="search" aria-label="Search projects, paths or folders" id="query"><kbd>Ctrl K</kbd></label>
+    <div class="tools">
+      <button class="icon" data-act="undo" id="undo" data-title="undoKey" title="Undo (Ctrl+Z)" data-i="undo" disabled></button>
+      <button class="icon" data-act="redo" id="redo" data-title="redoKey" title="Redo (Ctrl+Y)" data-i="redo" disabled></button>
+      <b class="divider"></b>
+      <button class="btn add" data-act="link" data-title="addLink" title="Add a shortcut to a local folder"><span data-i="plus"></span><span class="optional" data-text="addDir">Add shortcut</span></button>
+      <button class="btn primary" data-act="newHere" data-title="newKey" title="New folder here (Ctrl+Shift+N)"><span data-i="newfolder"></span><span class="create-label" data-text="newFolder">New folder</span></button>
+    </div>
+  </header>
+  <div id="warning" hidden role="alert"><span></span> <button data-act="retry" data-text="retry">Retry</button></div>
+  <div id="scroll"><div id="body"></div></div>
+</main>
+<div id="pop" hidden></div>
+<dialog id="dialog"></dialog>
+<input type="file" hidden id="backup" accept=".json,application/json">
+<div id="toast" hidden role="status" aria-live="polite"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

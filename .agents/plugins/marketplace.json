@@ -1,0 +1,20 @@
+{
+  "name": "project-tree-local",
+  "interface": {
+    "displayName": "Project Tree · 项目树"
+  },
+  "plugins": [
+    {
+      "name": "project-tree",
+      "source": {
+        "source": "local",
+        "path": "./plugins/project-tree"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

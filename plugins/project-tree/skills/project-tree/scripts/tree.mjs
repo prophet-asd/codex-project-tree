@@ -1,0 +1,296 @@
+import { problem } from '../assets/strings.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { setTimeout as wait } from 'node:timers/promises';
+import { fresh, sync, validate, apply } from './model.mjs';
+
+const self = fileURLToPath(import.meta.url);
+const root =
+  process.env.PROJECT_TREE_HOME || path.join(os.homedir(), 'Documents', 'Codex', 'ProjectTreeData');
+const db = path.join(root, 'tree.json'),
+  run = path.join(root, 'session.json');
+const preferences = path.join(root, 'view.json');
+const assets = path.resolve(path.dirname(self), '../assets');
+fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+function read(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+}
+function save(file, data) {
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600, flag: 'wx', flush: true });
+    fs.renameSync(tmp, file);
+  } finally {
+    if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+  }
+}
+function load() {
+  if (!fs.existsSync(db)) return { rev: 0, tree: fresh(), undo: [], redo: [] };
+  const data = read(db);
+  validate(data.tree);
+  return data;
+}
+function summary(d) {
+  let view = {};
+  try {
+    view = read(preferences);
+  } catch {}
+  return { rev: d.rev, tree: d.tree, canUndo: d.undo.length > 0, canRedo: d.redo.length > 0, view };
+}
+function rememberView({ sort, collapsed, language }) {
+  if (language === undefined) {
+    try {
+      language = read(preferences).language;
+    } catch {}
+    if (!['auto', 'en', 'zh'].includes(language)) language = 'auto';
+  }
+  if (!['auto', 'en', 'zh'].includes(language)) throw problem('invalidView');
+  if (
+    !['original', 'folder', 'alpha'].includes(sort) ||
+    !Array.isArray(collapsed) ||
+    collapsed.length > 12000 ||
+    !collapsed.every((id) => typeof id === 'string' && /^f-[0-9a-f-]{36}$/.test(id))
+  )
+    throw problem('invalidView');
+  save(preferences, { sort, collapsed, language });
+  return { ok: true };
+}
+function sidebarPlan() {
+  const { tree, rev } = load(),
+    all = new Map(tree.folders.map((f) => [f.id, f]));
+  const groups = tree.folders
+    .filter((f) => !f.parent)
+    .map(({ name, id }) => ({ name, id, projects: [] }));
+  const unfiled = [];
+  for (const p of tree.projects) {
+    if (p.kind === 'link') continue;
+    let folder = all.get(p.parent);
+    while (folder?.parent) folder = all.get(folder.parent);
+    const item = { projectId: p.id, label: p.name, kind: p.kind };
+    if (!folder) unfiled.push(item);
+    else groups.find((g) => g.id === folder.id).projects.push(item);
+  }
+  return { rev, groups, unfiled };
+}
+export { load, commit, summary, rememberView, sidebarPlan, root };
+function commit(a, rev, allowSync = false) {
+  const file = path.join(root, 'write.lock');
+  if (fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs > 120000) fs.unlinkSync(file);
+  const lock = fs.openSync(file, 'wx', 0o600);
+  try {
+    const d = load();
+    if (rev !== undefined && rev !== d.rev) throw Object.assign(problem('stale'), { status: 409 });
+    const prev = d.tree;
+    let meta = {};
+    if (a.type === 'undo' || a.type === 'redo') {
+      const back = a.type === 'undo' ? d.undo : d.redo,
+        next = a.type === 'undo' ? d.redo : d.undo;
+      if (!back.length) throw problem('noHistory');
+      d.tree = validate(back.pop());
+      next.push(prev);
+    } else {
+      const modified = structuredClone(prev);
+      meta = a.type === 'sync' && allowSync ? sync(modified, a.projects) : apply(modified, a);
+      if (JSON.stringify(prev) === JSON.stringify(modified)) return { ...summary(d), ...meta };
+      if (d.rev || a.type !== 'sync') d.undo.push(prev);
+      if (d.undo.length > 40) d.undo.shift();
+      d.redo = [];
+      d.tree = modified;
+    }
+    d.rev++;
+    save(db, d);
+    return { ...summary(d), ...meta };
+  } finally {
+    fs.closeSync(lock);
+    fs.unlinkSync(file);
+  }
+}
+function start() {
+  const token = randomBytes(24).toString('hex');
+  const files = new Map([
+    ['/', ['index.html', 'text/html']],
+    ['/app.js', ['app.js', 'text/javascript']],
+    ['/strings.mjs', ['strings.mjs', 'text/javascript']],
+    ['/style.css', ['style.css', 'text/css']],
+  ]);
+  const content = new Map(
+    [...files].map(([url, [name, type]]) => [
+      url,
+      { body: fs.readFileSync(path.join(assets, name)), type },
+    ])
+  );
+  let touched = Date.now();
+  const server = http.createServer(async (req, res) => {
+    const headers = {
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Security-Policy':
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    };
+    function reply(status, val, type = 'application/json') {
+      res.writeHead(status, { ...headers, 'Content-Type': type + '; charset=utf-8' });
+      res.end(type === 'application/json' ? JSON.stringify(val) : val);
+    }
+    const fail = (status, key) => reply(status, { error: problem(key).message, messageKey: key });
+    const host = '127.0.0.1:' + server.address().port;
+    const origin = 'http://' + host;
+    if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== origin))
+      return fail(403, 'localhost');
+    if (req.method === 'GET' && content.has(req.url)) {
+      const { body, type } = content.get(req.url);
+      return reply(200, body, type);
+    }
+    if (req.headers['x-project-tree'] !== token) return fail(403, 'reopen');
+    try {
+      touched = Date.now();
+      if (req.method === 'GET' && req.url === '/state') return reply(200, summary(load()));
+      if (req.method === 'GET' && req.url === '/ping')
+        return reply(200, { ok: true, rev: load().rev, version: '1.2.0' });
+      if (
+        req.method === 'POST' &&
+        ['/change', '/view'].includes(req.url) &&
+        req.headers.origin === origin &&
+        req.headers['content-type'] === 'application/json'
+      ) {
+        let bytes = 0,
+          chunks = [];
+        for await (const b of req) {
+          bytes += b.length;
+          if (bytes > 4 * 1024 * 1024) return fail(413, 'large');
+          chunks.push(b);
+        }
+        const { action, rev } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!Number.isSafeInteger(rev)) throw problem('noVersion');
+        if (req.url === '/view') return reply(200, rememberView(action));
+        return reply(200, commit(action, rev));
+      }
+      fail(404, 'badRequest');
+    } catch (e) {
+      fail(e.status || 400, e.messageKey || (e.code ? 'storage' : 'badRequest'));
+    }
+  });
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+  server.listen(0, '127.0.0.1', () => {
+    const port = server.address().port;
+    save(run, { port, token, pid: process.pid });
+    const timer = setInterval(() => {
+      if (Date.now() - touched > 30 * 60 * 1000) {
+        clearInterval(timer);
+        try {
+          if (read(run).token === token) fs.unlinkSync(run);
+        } catch {}
+        server.close();
+        server.closeIdleConnections();
+      }
+    }, 60000);
+  });
+}
+async function active() {
+  try {
+    const { port, token } = read(run);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !/^[a-f0-9]{48}$/.test(token)) return;
+    const url = 'http://127.0.0.1:' + port + '/';
+    const test = await fetch(url + 'ping', {
+      headers: { 'X-Project-Tree': token },
+      redirect: 'error',
+      signal: AbortSignal.timeout(1100),
+    });
+    if (test.ok && (await test.json()).version === '1.2.0') return url + '#' + token;
+  } catch {}
+}
+async function panel() {
+  let url = await active();
+  if (url) return url;
+  const child = spawn(process.execPath, [self, 'serve'], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    cwd: assets,
+  });
+  child.unref();
+  for (let i = 0; i < 55; i++) {
+    await wait(100);
+    url = await active();
+    if (url) return url;
+  }
+  throw problem('startFailed');
+}
+const [cmd, arg, ...rest] = process.argv.slice(2);
+function out(data) {
+  console.log(JSON.stringify(data));
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === self)
+  try {
+    if (cmd === 'serve') start();
+    else if (cmd === 'sidebar') out(sidebarPlan());
+    else if (cmd === 'native') {
+      const { openTree } = await import('../../../server/launch.mjs');
+      await openTree();
+      out({ requested: true });
+    } else if (cmd === 'panel' || cmd === 'open') {
+      const url = await panel();
+      if (cmd === 'open') {
+        const bin =
+          process.platform === 'win32'
+            ? 'explorer.exe'
+            : process.platform === 'darwin'
+              ? 'open'
+              : 'xdg-open';
+        spawn(bin, [url], { stdio: 'ignore', windowsHide: true }).unref();
+      } else console.log(url);
+    } else if (cmd === 'list') {
+      const { rev, tree } = load();
+      out({
+        rev,
+        folders: tree.folders,
+        projects: tree.projects.map(({ id, name, kind, star, alias, parent }) => ({
+          id,
+          name,
+          kind,
+          star,
+          alias,
+          parent,
+        })),
+      });
+    } else if (cmd === 'sync') {
+      const batch = read(arg);
+      const { added, changed, skipped, total } = commit(
+        { type: 'sync', projects: batch.projects || batch },
+        undefined,
+        true
+      );
+      out({ added, changed, skipped, total });
+    } else if (
+      cmd === 'mkdir' ||
+      cmd === 'move' ||
+      cmd === 'apply' ||
+      cmd === 'undo' ||
+      cmd === 'redo'
+    ) {
+      const action =
+        cmd === 'mkdir'
+          ? { type: 'create', name: arg }
+          : cmd === 'move'
+            ? { type: 'move', to: arg, ids: rest }
+            : cmd === 'apply'
+              ? read(arg)
+              : { type: cmd };
+      const { rev, focus } = commit(action, action.rev);
+      out({ rev, focus });
+    } else
+      throw new Error(
+        'Usage: tree.mjs native | panel | open | list | sidebar | sync FILE | mkdir PATH | move PATH ID... | apply FILE | undo | redo'
+      );
+  } catch (e) {
+    console.error(e.message);
+    process.exitCode = 1;
+  }
