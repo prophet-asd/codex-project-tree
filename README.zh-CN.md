@@ -76,4 +76,6 @@ codex plugin add project-tree@project-tree-local
 
 在仓库根目录中用 Node.js 22 或更高版本运行 `node --test tests/project-tree.test.mjs`。测试只使用临时数据和 Node 内置模块。桌面版通过本地标准输入输出运行 MCP 服务，备用浏览器版仅监听本机回环地址。
 
-随附的 MCP Apps SDK 见[第三方声明](THIRD_PARTY.md)。本插件由社区独立维护。
+## 许可证
+
+项目树的原创代码以 [MIT 许可证](LICENSE) 发布。随附的 MCP Apps SDK 保留[上游授权条款](THIRD_PARTY.md)。本插件由社区独立维护。

@@ -76,4 +76,6 @@ To uninstall, run `codex plugin remove project-tree@project-tree-local` followed
 
 Run `node --test tests/project-tree.test.mjs` with Node.js 22+ from the repository root. The tests use temporary data and built-in Node modules. The desktop app runs a local stdio MCP server. The browser fallback binds to loopback only.
 
-See [third-party notices](THIRD_PARTY.md) for the bundled MCP Apps SDK. Project Tree is maintained independently of OpenAI.
+## License
+
+Project Tree is released under the [MIT License](LICENSE). The bundled MCP Apps SDK retains its [upstream terms](THIRD_PARTY.md). Project Tree is maintained independently of OpenAI.
