@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  cpSync,
+  accessSync,
+  constants,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,10 +23,19 @@ import {
 } from '../plugins/project-tree/skills/project-tree/scripts/model.mjs';
 import {
   messages,
+  macMessages,
   translate,
   countText,
   languageOf,
 } from '../plugins/project-tree/skills/project-tree/assets/strings.mjs';
+import {
+  dataDirectory,
+  pathStyle,
+  rootKey,
+  pathName,
+  shortcutPath,
+} from '../plugins/project-tree/skills/project-tree/scripts/paths.mjs';
+import { entryLink, linkCommand, projectURL } from '../plugins/project-tree/server/launch.mjs';
 
 const plugin = fileURLToPath(new URL('../plugins/project-tree/', import.meta.url));
 const source = (name) => readFileSync(join(plugin, name), 'utf8');
@@ -79,9 +97,145 @@ function isolated(t) {
       return reply.result;
     });
   };
-  return { run, file, rpc };
+  return { run, file, rpc, home, opts };
 }
 const call = (name, args = {}) => ['tools/call', { name, arguments: args }];
+
+test('the installed plugin carries the same MIT notice as the repository', () => {
+  assert.equal(manifest.license, 'MIT');
+  assert.equal(source('LICENSE'), source('../../LICENSE'));
+  assert.match(source('LICENSE'), /^MIT License\r?\n/);
+  assert.match(source('LICENSE'), /Copyright \(c\) 2026 prophet-asd/);
+  assert(source('vendor/mcp-app-LICENSE.txt').length > 0);
+});
+
+test('macOS recognizes home paths, external volumes, punctuation, spaces and Unicode', () => {
+  const home = '/Users/Example Person';
+  const root = '/Volumes/Design Work/样本 #2 & ? "版"';
+  assert.equal(dataDirectory('darwin', home), home + '/Library/Application Support/Codex Project Tree');
+  assert.equal(dataDirectory('win32', 'D:\\Example'), 'D:\\Example\\Documents\\Codex\\ProjectTreeData');
+  assert.equal(shortcutPath('"~/Design work"', home), home + '/Design work');
+  assert.equal(shortcutPath('~', home), home);
+  assert.equal(shortcutPath("'" + root + "'", home), root);
+  assert.equal(pathStyle(root), 'posix');
+  assert.equal(pathStyle('D:\\Design\\Icons'), 'win32');
+  assert.equal(pathName(root), '样本 #2 & ? "版"');
+  for (const invalid of [
+    '../local',
+    'https://example.org',
+    '//remote/share',
+    '/bad\nname',
+    'D:\\invalid?name',
+  ])
+    assert.equal(pathStyle(invalid), null);
+  assert.equal(rootKey('/Volumes/Work/Cafe\u0301/'), rootKey('/Volumes/Work/Café'));
+  assert.notEqual(rootKey('/Volumes/Work/Alpha'), rootKey('/Volumes/Work/alpha'));
+  assert.equal(rootKey('D:\\Design\\icons\\'), rootKey('d:/design/icons'));
+});
+
+test('Mac shortcuts merge into synced projects without losing stars, aliases or placement', () => {
+  const s = fresh();
+  const { focus } = apply(s, { type: 'create', name: 'Studio/Photos' });
+  const root = '/Volumes/Data/Étude & Icons';
+  apply(s, { type: 'link', path: root + '/', parent: focus });
+  const p = s.projects[0];
+  assert.equal(p.name, 'Étude & Icons');
+  apply(s, { type: 'alias', id: p.id, name: 'Study' });
+  apply(s, { type: 'star', id: p.id });
+  const id = randomUUID();
+  const info = sync(s, [
+    {
+      projectId: id,
+      projectKind: 'local',
+      label: 'New title',
+      rootPaths: [root.normalize('NFD'), '/Users/example/Second directory'],
+    },
+  ]);
+  assert.deepEqual(info, { added: 0, changed: 1, skipped: 0, total: 1 });
+  assert.equal(p.id, id);
+  assert.equal(p.parent, focus);
+  assert.equal(p.alias, 'Study');
+  assert(p.star);
+  assert.throws(() => apply(s, { type: 'link', path: root }), { messageKey: 'alreadyLinked' });
+  assert.equal(validate(s).projects.length, 1);
+});
+
+test('macOS dispatches one encoded project or chat URL to Launch Services', () => {
+  const path = "/Volumes/Art Studio/图标 #1 + 2?x=1&y=2 % 'sample'";
+  const p = {
+    id: randomUUID(),
+    kind: 'local',
+    roots: ['/Users/example/One', path],
+    thread: randomUUID(),
+  };
+  const tree = { projects: [p] },
+    args = { projectId: p.id, rootIndex: 1, mode: 'new' };
+  const url = projectURL(tree, args, 'darwin');
+  assert.equal(new URL(url).searchParams.get('path'), path);
+  assert.equal(new URL(url).searchParams.size, 1);
+  for (const link of [entryLink, url, 'codex://threads/' + p.thread])
+    assert.deepEqual(linkCommand(link, 'darwin'), { file: '/usr/bin/open', args: [link] });
+  assert.equal(projectURL(tree, { ...args, mode: 'continue' }, 'darwin'), 'codex://threads/' + p.thread);
+  assert.throws(() => projectURL(tree, args, 'win32'), { messageKey: 'foreignPath' });
+  assert.throws(() => projectURL(tree, { ...args, rootIndex: 4 }, 'darwin'), { messageKey: 'needDir' });
+  assert.throws(() => linkCommand('https://example.org', 'darwin'), { messageKey: 'badLink' });
+  p.roots[1] = 'D:\\Example Work\\sample';
+  assert.throws(() => projectURL(tree, args, 'darwin'), { messageKey: 'foreignPath' });
+  const winURL = projectURL(tree, args, 'win32');
+  const command = linkCommand(winURL, 'win32');
+  assert.equal(command.env.PROJECT_TREE_TARGET, winURL);
+  assert(!command.args.join(' ').includes(winURL));
+});
+
+test('both interface languages use the matching desktop shortcuts and launcher names', () => {
+  for (const key of Object.keys(macMessages)) {
+    assert(Object.hasOwn(messages, key));
+    for (const language of ['en', 'zh']) {
+      const label = translate(language, key, {}, 'darwin');
+      assert(label.length > 0);
+      assert(!/\.cmd\b|Ctrl\+|[D]:\\/.test(label), label);
+      if (language === 'en') assert(!/[\u4e00-\u9fff]/u.test(label), key);
+    }
+  }
+  assert.equal(translate('en', 'redoKey', {}, 'darwin'), 'Redo (⇧⌘Z)');
+  assert.equal(translate('zh', 'redoKey', {}, 'win32'), '重做 (Ctrl+Y)');
+  assert.match(translate('zh', 'pathExample', {}, 'darwin'), /~\/Projects/);
+});
+
+test(
+  'POSIX launcher, Finder checks and MCP stdio work in a folder containing spaces',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const { home, opts } = isolated(t);
+    const copy = join(home, 'Project Tree – 本机');
+    const installed = join(copy, 'plugins/project-tree');
+    cpSync(plugin, installed, { recursive: true });
+    const env = {
+      ...opts.env,
+      HOME: home,
+      PATH: '/usr/bin:/bin',
+      CODEX_MCP_NODE_PATH: process.execPath,
+    };
+    for (const script of ['Open Project Tree.command', '打开项目树.command']) {
+      const file = join(copy, script);
+      cpSync(join(plugin, '../..', script), file);
+      accessSync(file, constants.X_OK);
+      assert.match(execFileSync(file, ['--check'], { ...opts, env }), /Project Tree is ready/);
+    }
+    const mcp = JSON.parse(source('mcp.json')).mcpServers['project-tree'];
+    const executable = resolve(installed, mcp.command);
+    accessSync(executable, constants.X_OK);
+    const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n';
+    const result = JSON.parse(
+      execFileSync(executable, mcp.args, { ...opts, env, cwd: installed, input })
+    );
+    assert(result.result.tools.find((tool) => tool.name === 'open_project_tree'));
+    const link = join(home, 'alias.mjs');
+    symlinkSync(join(installed, 'skills/project-tree/scripts/tree.mjs'), link);
+    const list = JSON.parse(execFileSync(process.execPath, [link, 'list'], { ...opts, env }));
+    assert.equal(list.projects.length, 0);
+  }
+);
 
 test('English and Chinese have matching parameters in every message', () => {
   const params = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();

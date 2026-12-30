@@ -1,20 +1,20 @@
 # Codex 项目树
 
-[English](README.md) · **简体中文** · [下载 Windows 版](https://github.com/prophet-asd/codex-project-tree/releases/latest) · [反馈问题](https://github.com/prophet-asd/codex-project-tree/issues)
+[English](README.md) · **简体中文** · [下载 macOS 和 Windows 通用版](https://github.com/prophet-asd/codex-project-tree/releases/latest) · [MIT](LICENSE) · [反馈问题](https://github.com/prophet-asd/codex-project-tree/issues)
 
 把 Codex 本地项目和 ChatGPT 项目放进同一棵目录树。输入一次 `设计/界面/组件` 就能建立三级文件夹。把项目拖进去，再让 Codex 按「设计」整理原生左栏。磁盘上的文件始终留在原处。
 
 ![项目树中文界面，展示四个顶层分组、嵌套文件夹和虚构的本地与 ChatGPT 项目](docs/preview-zh.png)
 
-这是为 **Windows 版 Codex 桌面应用** 制作的社区插件。插件视图显示完整的多级目录。按需同步后，原生左栏显示顶层分区。
+这是为 **macOS 和 Windows 版 Codex 桌面应用** 制作的社区插件。插件视图显示完整的多级目录。按需同步后，原生左栏显示顶层分区。
 
 ## 安装
 
-准备好 Windows 版 Codex、支持 `codex plugin` 的新版 Codex CLI 和 Git。插件使用 Codex 自带运行环境或 Node.js 22 及以上版本。桌面界面和运行依赖已包含在插件中。
+准备好 Codex 桌面应用、支持 `codex plugin` 的新版 Codex CLI 和 Git。启动器会查找 Codex 自带的运行环境和常见安装目录。若找不到兼容版本，请安装 [Node.js 22 或更高版本](https://nodejs.org/) 后重开 Codex。无需另行安装 npm 依赖。
 
-在 PowerShell 中运行以下命令。
+在 **Mac 终端** 或 **Windows PowerShell** 中运行同样的两条命令。
 
-```powershell
+```sh
 codex plugin marketplace add prophet-asd/codex-project-tree
 codex plugin add project-tree@project-tree-local
 ```
@@ -24,14 +24,16 @@ codex plugin add project-tree@project-tree-local
 <details>
 <summary>从压缩包安装，或直接打开浏览器版</summary>
 
-从 [Releases](https://github.com/prophet-asd/codex-project-tree/releases/latest) 下载 Windows 压缩包，完整解压到一个固定目录。保留隐藏的 `.agents` 文件夹。选择压缩包安装时，在包含 `.agents` 和 `plugins` 的目录中运行下面两条命令即可。
+从 [Releases](https://github.com/prophet-asd/codex-project-tree/releases/latest) 下载 **macOS 和 Windows 通用压缩包**，完整解压到一个固定目录。保留隐藏的 `.agents` 文件夹。在包含 `.agents` 和 `plugins` 的目录中运行下面两条命令即可从本机安装。
 
-```powershell
+```sh
 codex plugin marketplace add .
 codex plugin add project-tree@project-tree-local
 ```
 
-双击「打开项目树.cmd」可以打开浏览器版。两个入口共用同一份本机数据。停止访问约 30 分钟后，本地服务会自动退出。请勿分享临时网址，下次双击启动器即可。
+需要浏览器版时，Mac 用户打开「打开项目树.command」，Windows 用户打开「打开项目树.cmd」。两个入口共用同一份本机数据。停止访问约 30 分钟后，本地服务会自动退出。请勿分享临时网址，下次双击启动器即可。
+
+在 Mac 终端中运行 `./打开项目树.command --check` 可以检查启动器，不会弹出窗口。如果解压工具丢失了执行权限，请在本机安装前运行 `chmod +x plugins/project-tree/server/start ./*.command` 恢复。通过 GitHub 安装会使用仓库记录的权限。
 
 </details>
 
@@ -41,9 +43,9 @@ codex plugin add project-tree@project-tree-local
 | --- | --- |
 | 一次创建多层文件夹 | 点「新建文件夹」，输入 `工作室/设计/图标`，再点「创建」。 |
 | 整组或批量移动 | 拖动整个文件夹，勾选多个项目，或用「⋯ → 移动到」。 |
-| 查找项目 | 按 **Ctrl+K** 搜索项目名、别名、文件夹和路径。常用项目可以加星标。 |
+| 查找项目 | Mac 按 **⌘K**，Windows 按 **Ctrl+K**，可搜索项目名、别名、文件夹和路径。常用项目可以加星标。 |
 | 继续工作 | 「继续」打开上次刷新时记录的本地对话。「新对话」使用项目目录。ChatGPT 项目在浏览器中打开。 |
-| 撤销和重做 | 使用 **Ctrl+Z** 和 **Ctrl+Y**。本机索引保留最近 40 次编辑。 |
+| 撤销和重做 | Mac 使用 **⌘Z** 和 **⇧⌘Z**，Windows 使用 **Ctrl+Z** 和 **Ctrl+Y**。本机索引保留最近 40 次编辑。 |
 | 切换语言 | 在目录面板底部选择「语言」。默认跟随 Codex 或浏览器，手动设为「简体中文」或「English」后会记住选择，项目名始终保留原文。 |
 
 ## 刷新项目和同步左栏
@@ -56,16 +58,17 @@ codex plugin add project-tree@project-tree-local
 
 ## 隐私与恢复
 
-- 本机索引默认保存在 `%USERPROFILE%\Documents\Codex\ProjectTreeData`。备份可能含项目名、路径、项目编号和对话编号，请勿上传到仓库或公开反馈中。
+- Mac 默认把本机索引保存在 `~/Library/Application Support/Codex Project Tree`，Windows 保存在 `%USERPROFILE%\Documents\Codex\ProjectTreeData`。备份可能含项目名、路径、项目编号和对话编号，请勿上传到仓库或公开反馈中。
+- Mac 添加目录时可输入 `~/Projects/Studio` 或 `/Volumes/Work/Design`。备份保留原始路径，换机后请刷新项目树，并为位置有变的目录重新添加快捷方式。
 - 刷新和同步左栏时，相关项目元数据会经过当前 Codex 会话。插件不保存聊天正文，也不发送使用统计。打开 ChatGPT 项目时会使用浏览器中的登录状态。
-- 从「备份与使用说明 → 导出 JSON 备份」保存分组、别名、星标和项目入口。恢复时，备份以外的现有项目进入「未分类」。可以用 **Ctrl+Z** 撤销恢复。
+- 从「备份与使用说明 → 导出 JSON 备份」保存分组、别名、星标和项目入口。恢复时，备份以外的现有项目进入「未分类」。点「撤销」可恢复到导入前的状态。
 - 列表为空时，在本地对话中让 Codex 刷新。缺少桌面工具时仍可点「添加目录」建立快捷方式。如果左栏没有入口，重开 Codex，或说「用浏览器打开项目树」。
 
 ## 更新与卸载
 
 通过 GitHub 安装后，可运行以下命令并重开 Codex。使用本机压缩包时，在原位置更新程序文件，然后执行第二条命令。
 
-```powershell
+```sh
 codex plugin marketplace upgrade project-tree-local
 codex plugin add project-tree@project-tree-local
 ```

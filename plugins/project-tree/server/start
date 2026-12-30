@@ -1,0 +1,40 @@
+#!/bin/sh
+# The desktop app may have a different PATH from an interactive Terminal.
+# Keep stdout exclusively for the MCP protocol or the requested CLI command.
+set -eu
+here=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+script="$here/main.mjs"
+if [ "${1-}" = "--tree" ]; then
+  shift
+  script="$here/../skills/project-tree/scripts/tree.mjs"
+fi
+
+find_node() {
+  for runtime in "$@"; do
+    [ -n "$runtime" ] && [ -f "$runtime" ] && [ -x "$runtime" ] || continue
+    if "$runtime" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1; then
+      printf '%s\n' "$runtime"
+      return 0
+    fi
+  done
+  return 1
+}
+
+home=${HOME:-}
+runtime=$(find_node \
+  "${CODEX_MCP_NODE_PATH:-}" \
+  "${CODEX_ELECTRON_RESOURCES_PATH:+$CODEX_ELECTRON_RESOURCES_PATH/cua_node/bin/node}" \
+  "${XDG_CACHE_HOME:-$home/.cache}/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node" \
+  "/Applications/Codex.app/Contents/Resources/cua_node/bin/node" \
+  "$home/Applications/Codex.app/Contents/Resources/cua_node/bin/node" \
+  "$(command -v node 2>/dev/null || :)" \
+  /opt/homebrew/bin/node /usr/local/bin/node \
+  /opt/homebrew/opt/node@24/bin/node /usr/local/opt/node@24/bin/node \
+  /opt/homebrew/opt/node@22/bin/node /usr/local/opt/node@22/bin/node \
+  "$home/.volta/bin/node" "$home/.local/bin/node" \
+  "${NVM_DIR:-$home/.nvm}"/versions/node/v*/bin/node) || {
+  printf '%s\n' 'Project Tree requires Node.js 22 or newer. Install it from https://nodejs.org/ and reopen Codex.' \
+    '项目树需要 Node.js 22 或更高版本。请从 https://nodejs.org/ 安装后重新打开 Codex。' >&2
+  exit 1
+}
+exec "$runtime" "$script" "$@"

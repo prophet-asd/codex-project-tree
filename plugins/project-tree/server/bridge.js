@@ -1,6 +1,6 @@
 /* Runs in the MCP App iframe before app.js. No loopback server is needed. */
-function installTreeBridge(App) {
-  const host = new App({ name: 'project-tree', version: '1.2.0' }, {}, { autoResize: false });
+function installTreeBridge(App, version) {
+  const host = new App({ name: 'project-tree', version }, {}, { autoResize: false });
   let first, resolveEntry;
   const incoming = new Promise((resolve) => {
     resolveEntry = resolve;

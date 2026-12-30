@@ -3,7 +3,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { problem, languageOf, translate } from '../skills/project-tree/assets/strings.mjs';
-import { load, summary, commit, rememberView } from '../skills/project-tree/scripts/tree.mjs';
+import { load, summary, commit, rememberView, version } from '../skills/project-tree/scripts/tree.mjs';
 import { openProject } from './launch.mjs';
 
 const base = fileURLToPath(new URL('../', import.meta.url));
@@ -24,12 +24,12 @@ const locale = languageOf(
 const label = (en, zh) => (locale === 'zh' ? zh : en);
 const serverInfo = {
   name: 'project-tree',
-  version: '1.2.0',
+  version,
   title: label('Project Tree', '项目树'),
   icons,
 };
 const capabilities = { resources: {}, tools: {} };
-const uri = 'ui://project-tree/home-v1-2-0.html';
+const uri = 'ui://project-tree/home-v' + version.replaceAll('.', '-') + '.html';
 const mimeType = 'text/html;profile=mcp-app';
 const ui = { visibility: ['app'] };
 const resource = {
@@ -173,6 +173,8 @@ function html() {
     bridge.trim() +
     ')(' +
     exportName +
+    ',' +
+    JSON.stringify(version) +
     ');\n' +
     client +
     '\n})();\n';

@@ -1,6 +1,6 @@
 import { problem } from '../assets/strings.mjs';
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
+import { pathStyle, pathName, rootKey, shortcutPath } from './paths.mjs';
 
 export const fresh = () => ({ version: 1, folders: [], projects: [] });
 const localId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -15,15 +15,7 @@ const label = (s) => {
   check(plain(s, 100) && !/[\\\/]/.test(s), 'invalidName');
   return s.trim();
 };
-const isPath = (p) =>
-  plain(p, 4096) && (/^[a-zA-Z]:[\\/]/.test(p) || /^\/[^/]/.test(p)) && !/["<>|*?]/.test(p);
-const rootKey = (p) =>
-  /^[A-Za-z]:/.test(p)
-    ? path.win32
-        .normalize(p)
-        .toLowerCase()
-        .replace(/[\\]+$/, '')
-    : path.posix.normalize(p);
+const isPath = (p) => pathStyle(p) !== null;
 const byId = (arr, id) => {
   const o = arr.find((x) => x.id === id);
   check(o, 'missingItem');
@@ -213,15 +205,13 @@ export function apply(s, a) {
       break;
     }
     case 'link': {
-      const root = String(a.path || '')
-        .trim()
-        .replace(/^"(.*)"$/, '$1');
+      const root = shortcutPath(a.path);
       check(isPath(root), 'badPath');
       check(
         !s.projects.some((p) => p.roots.length && rootKey(p.roots[0]) === rootKey(root)),
         'alreadyLinked'
       );
-      const name = a.name?.trim() || path.win32.basename(root) || root;
+      const name = a.name?.trim() || pathName(root);
       s.projects.push({
         id: randomUUID(),
         kind: 'link',

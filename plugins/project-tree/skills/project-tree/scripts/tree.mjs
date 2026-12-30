@@ -8,10 +8,13 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fresh, sync, validate, apply } from './model.mjs';
+import { dataDirectory } from './paths.mjs';
 
 const self = fileURLToPath(import.meta.url);
-const root =
-  process.env.PROJECT_TREE_HOME || path.join(os.homedir(), 'Documents', 'Codex', 'ProjectTreeData');
+export const version = JSON.parse(
+  fs.readFileSync(new URL('../../../plugin.json', import.meta.url), 'utf8')
+).version;
+const root = process.env.PROJECT_TREE_HOME || dataDirectory(process.platform, os.homedir());
 const db = path.join(root, 'tree.json'),
   run = path.join(root, 'session.json');
 const preferences = path.join(root, 'view.json');
@@ -40,7 +43,14 @@ function summary(d) {
   try {
     view = read(preferences);
   } catch {}
-  return { rev: d.rev, tree: d.tree, canUndo: d.undo.length > 0, canRedo: d.redo.length > 0, view };
+  return {
+    rev: d.rev,
+    tree: d.tree,
+    canUndo: d.undo.length > 0,
+    canRedo: d.redo.length > 0,
+    view,
+    platform: process.platform,
+  };
 }
 function rememberView({ sort, collapsed, language }) {
   if (language === undefined) {
@@ -153,7 +163,7 @@ function start() {
       touched = Date.now();
       if (req.method === 'GET' && req.url === '/state') return reply(200, summary(load()));
       if (req.method === 'GET' && req.url === '/ping')
-        return reply(200, { ok: true, rev: load().rev, version: '1.2.0' });
+        return reply(200, { ok: true, rev: load().rev, version });
       if (
         req.method === 'POST' &&
         ['/change', '/view'].includes(req.url) &&
@@ -204,7 +214,7 @@ async function active() {
       redirect: 'error',
       signal: AbortSignal.timeout(1100),
     });
-    if (test.ok && (await test.json()).version === '1.2.0') return url + '#' + token;
+    if (test.ok && (await test.json()).version === version) return url + '#' + token;
   } catch {}
 }
 async function panel() {
@@ -228,7 +238,12 @@ const [cmd, arg, ...rest] = process.argv.slice(2);
 function out(data) {
   console.log(JSON.stringify(data));
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === self)
+// Finder and /var on macOS can reach the same entry point through symlinks.
+if (
+  process.argv[1] &&
+  fs.existsSync(process.argv[1]) &&
+  fs.realpathSync(process.argv[1]) === fs.realpathSync(self)
+)
   try {
     if (cmd === 'serve') start();
     else if (cmd === 'sidebar') out(sidebarPlan());
@@ -243,9 +258,19 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self)
           process.platform === 'win32'
             ? 'explorer.exe'
             : process.platform === 'darwin'
-              ? 'open'
+              ? '/usr/bin/open'
               : 'xdg-open';
-        spawn(bin, [url], { stdio: 'ignore', windowsHide: true }).unref();
+        await new Promise((resolve, reject) => {
+          const child = spawn(bin, [url], { stdio: 'ignore', windowsHide: true, shell: false });
+          child.once('error', () => reject(problem('startFailed')));
+          if (process.platform === 'darwin') {
+            child.once('exit', (code) => (code === 0 ? resolve() : reject(problem('startFailed'))));
+          } else
+            child.once('spawn', () => {
+              child.unref();
+              resolve();
+            });
+        });
       } else console.log(url);
     } else if (cmd === 'list') {
       const { rev, tree } = load();

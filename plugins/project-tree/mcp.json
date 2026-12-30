@@ -3,8 +3,8 @@
   "mcpServers": {
     "project-tree": {
       "type": "stdio",
-      "command": "cmd.exe",
-      "args": ["/d", "/q", "/c", "server\\start.cmd"],
+      "command": "./server/start",
+      "args": [],
       "cwd": "${PLUGIN_ROOT}"
     }
   }

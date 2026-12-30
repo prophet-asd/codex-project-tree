@@ -1,20 +1,20 @@
 # Project Tree for Codex
 
-**English** · [简体中文](README.zh-CN.md) · [Download for Windows](https://github.com/prophet-asd/codex-project-tree/releases/latest) · [Report an issue](https://github.com/prophet-asd/codex-project-tree/issues)
+**English** · [简体中文](README.zh-CN.md) · [Download for macOS and Windows](https://github.com/prophet-asd/codex-project-tree/releases/latest) · [MIT](LICENSE) · [Report an issue](https://github.com/prophet-asd/codex-project-tree/issues)
 
 Keep local Codex projects and ChatGPT projects in one tree. Create `Design/Interface/Components` in a single step, drag projects into it, then ask Codex to group them under **Design** in the native sidebar. Your files stay where they are.
 
 ![Project Tree in English with four top-level groups, nested folders, and fictional local and ChatGPT projects](docs/preview-en.png)
 
-An independent community plugin for **Codex Desktop on Windows**. The full folder tree opens in the plugin view. The native sidebar shows top-level sections after you request a sync.
+An independent community plugin for **Codex Desktop on macOS and Windows**. The full folder tree opens in the plugin view. The native sidebar shows top-level sections after you request a sync.
 
 ## Install
 
-Use a current Codex CLI with `codex plugin` support, Git, and Codex Desktop for Windows. The plugin uses the Codex runtime or Node.js 22+. Its desktop UI and dependencies are included.
+Use a recent Codex desktop app, a Codex CLI with `codex plugin` support, and Git. The launcher looks for the Codex Node runtime and common local installations. If it can’t find a compatible runtime, install [Node.js 22 or newer](https://nodejs.org/) and reopen Codex. No npm install is required.
 
-Run these commands in PowerShell.
+Run the same two commands in **Terminal on Mac** or **PowerShell on Windows**.
 
-```powershell
+```sh
 codex plugin marketplace add prophet-asd/codex-project-tree
 codex plugin add project-tree@project-tree-local
 ```
@@ -24,14 +24,16 @@ Finish any running work, quit Codex completely, then reopen it. In a **local cha
 <details>
 <summary>Install from a ZIP or use the browser view</summary>
 
-Download the Windows ZIP from [Releases](https://github.com/prophet-asd/codex-project-tree/releases/latest). Extract the whole archive to a permanent folder. Keep the hidden `.agents` directory. From the folder containing `.agents` and `plugins`, run these commands instead of the GitHub install commands.
+Download the **macOS and Windows ZIP** from [Releases](https://github.com/prophet-asd/codex-project-tree/releases/latest). Extract the whole archive to a permanent folder. Keep the hidden `.agents` directory. From the folder containing `.agents` and `plugins`, run these two commands for a local installation.
 
-```powershell
+```sh
 codex plugin marketplace add .
 codex plugin add project-tree@project-tree-local
 ```
 
-For a separate browser window, double-click **Open Project Tree.cmd** in the extracted folder. This view shares your local index with the plugin. Its temporary loopback address expires after about 30 minutes of inactivity. Keep that address private and use the launcher to open a new session.
+For the browser view, open **Open Project Tree.command** on macOS or **Open Project Tree.cmd** on Windows. It shares the desktop plugin’s local data. Keep the temporary loopback URL private. After about 30 minutes of inactivity, use the launcher to start a new session.
+
+On macOS, run `./Open\ Project\ Tree.command --check` from this folder to check the launcher without opening a window. If an archive utility dropped the executable bits, restore them before local installation with `chmod +x plugins/project-tree/server/start ./*.command`. The GitHub installation uses the recorded permissions.
 
 </details>
 
@@ -41,9 +43,9 @@ For a separate browser window, double-click **Open Project Tree.cmd** in the ext
 | --- | --- |
 | Create multiple levels | Click **New folder**, type `Studio/Design/Icons`, and choose **Create**. |
 | Move a group | Drag a folder with its contents, select several projects, or choose **⋯ → Move to**. |
-| Find a project | Press **Ctrl+K** to search names, aliases, folders and paths. Star frequent projects. |
+| Find a project | Press **⌘K** on Mac or **Ctrl+K** on Windows to search names, aliases, folders and paths. Star frequent projects. |
 | Resume work | **Resume** opens the local chat recorded at the last refresh. **New chat** uses a project directory. **Open** opens a ChatGPT project in your browser. |
-| Undo an edit | Use **Ctrl+Z** or **Ctrl+Y**. The local index retains up to 40 edits. |
+| Undo or redo | Use **⌘Z** and **⇧⌘Z** on Mac, or **Ctrl+Z** and **Ctrl+Y** on Windows. The local index retains up to 40 edits. |
 | Change language | Use **Language** at the bottom of the folder panel. **Automatic** follows the host or browser. Choose **English** or **简体中文** to override it. Project names stay unchanged. |
 
 ## Refresh and sidebar sync
@@ -56,16 +58,17 @@ Dragging or refreshing changes the local tree only. To restore the previous side
 
 ## Privacy and recovery
 
-- The plugin saves its index under `%USERPROFILE%\Documents\Codex\ProjectTreeData`. Backups may contain names, paths, and project or chat IDs. Keep these files out of shared repositories and issue reports.
+- The default data directory is `~/Library/Application Support/Codex Project Tree` on macOS and `%USERPROFILE%\Documents\Codex\ProjectTreeData` on Windows. Backups may contain names, paths and project or chat IDs. Keep them out of shared repositories and issue reports.
+- Mac shortcuts accept paths like `~/Projects/Studio` and `/Volumes/Work/Design`. A backup preserves the original paths. After moving to a different computer, refresh your projects and add shortcuts for any relocated folders.
 - Desktop refresh and sidebar sync use Codex tools and pass relevant project metadata through your Codex session. The plugin does not store chat text or send analytics. Opening ChatGPT uses your signed-in browser.
-- **Backups & help → Export JSON backup** saves folders, aliases, stars and project links. Restoring a backup sends projects missing from it to **Unfiled**. To undo a restore, press **Ctrl+Z**.
+- **Backups & help → Export JSON backup** saves folders, aliases, stars and project links. Restoring a backup sends projects missing from it to **Unfiled**. Use **Undo** to reverse a restore.
 - If the list is empty, ask Codex to refresh it in a local chat. If the desktop tools are unavailable, **Add shortcut** can still link a local directory. If a sidebar entry is missing, restart Codex or ask **“Open Project Tree in my browser.”**
 
 ## Update or remove
 
 For the GitHub installation, run the following commands and restart Codex. For a local installation, replace the extracted program files and run the second command.
 
-```powershell
+```sh
 codex plugin marketplace upgrade project-tree-local
 codex plugin add project-tree@project-tree-local
 ```

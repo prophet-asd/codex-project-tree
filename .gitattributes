@@ -1,4 +1,6 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+*.command text eol=lf
+plugins/project-tree/server/start text eol=lf
 *.png binary
 plugins/project-tree/vendor/* -text

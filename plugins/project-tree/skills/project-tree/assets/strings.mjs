@@ -271,7 +271,14 @@ export const messages = {
     'The local panel couldn’t start. Try Open Project Tree.cmd.',
     '本机面板启动失败，请使用打开项目树.cmd 重试',
   ],
-  windowsOnly: ['Open this link in Codex for Windows.', '请在 Windows 版 Codex 中打开。'],
+  desktopOnly: [
+    'Open this link in Codex for macOS or Windows.',
+    '请在 macOS 或 Windows 版 Codex 中打开。',
+  ],
+  foreignPath: [
+    'This path belongs to another operating system. Refresh your projects or add a folder on this computer.',
+    '该目录属于另一种操作系统。请刷新项目树，或在这台电脑上重新添加目录。',
+  ],
   badLink: ['This link isn’t supported.', '不支持此链接'],
   codexMissing: [
     'Codex couldn’t open the link. Check that the desktop app is installed.',
@@ -304,6 +311,26 @@ export const messages = {
   ready: ['Ready', '已就绪'],
 };
 
+export const macMessages = {
+  undoKey: ['Undo (⌘Z)', '撤销 (⌘Z)'],
+  redoKey: ['Redo (⇧⌘Z)', '重做 (⇧⌘Z)'],
+  newKey: ['New folder here (⇧⌘N)', '在当前位置新建文件夹 (⇧⌘N)'],
+  copyHint: ['Select the path and press ⌘C', '选中后按 ⌘C'],
+  pathExample: ['e.g. ~/Projects/Design', '例如 ~/Projects/Design'],
+  badPath: [
+    'Enter a folder path such as ~/Projects/Design or /Volumes/Work/Design.',
+    '请输入目录路径，例如 ~/Projects/Design 或 /Volumes/Work/Design。',
+  ],
+  offline: [
+    'The local service is offline. Run Open Project Tree.command or ask Codex to “Open Project Tree”.',
+    '未连接到本机服务。请运行「打开项目树.command」或在 Codex 里说「打开项目树」。',
+  ],
+  startFailed: [
+    'Couldn’t launch the local panel. Try Open Project Tree.command.',
+    '本机面板启动失败，请使用「打开项目树.command」重试。',
+  ],
+};
+
 const nouns = {
   project: ['project', '个项目'],
   local: ['local project', '个本地项目'],
@@ -323,9 +350,16 @@ export function languageOf(locale) {
   return /^zh(?:[-_]|$)/i.test(locale || '') ? 'zh' : 'en';
 }
 
-export function translate(language, key, values = {}) {
+export function translate(
+  language,
+  key,
+  values = {},
+  platform = typeof process === 'object' ? process.platform : ''
+) {
   if (!Object.hasOwn(messages, key)) throw new Error('Missing text for ' + key);
-  return messages[key][language === 'zh' ? 1 : 0].replace(/\{(\w+)\}/g, (_, name) =>
+  const variants =
+    platform === 'darwin' && Object.hasOwn(macMessages, key) ? macMessages[key] : messages[key];
+  return variants[language === 'zh' ? 1 : 0].replace(/\{(\w+)\}/g, (_, name) =>
     String(values[name] ?? '')
   );
 }

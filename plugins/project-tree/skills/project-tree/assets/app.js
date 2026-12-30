@@ -1,7 +1,10 @@
 import { messages, languageOf, translate, countText, problem } from './strings.mjs';
 let preference = 'auto',
   language = 'en';
-const t = (key, values) => translate(language, key, values);
+let platform = /^mac/i.test(navigator.userAgentData?.platform || navigator.platform)
+  ? 'darwin'
+  : 'win32';
+const t = (key, values) => translate(language, key, values, platform);
 const qty = (item, n) => countText(language, item, n);
 const errorText = (e, fallback = 'failed') =>
   t(Object.hasOwn(messages, e?.messageKey) ? e.messageKey : fallback);
@@ -16,6 +19,7 @@ function localize() {
     preference === 'auto' ? languageOf(window.treeHost?.locale?.() || navigator.language) : preference;
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
   document.title = t('app');
+  $('.search kbd').textContent = platform === 'darwin' ? '⌘ K' : 'Ctrl K';
   $('#language').value = preference;
   $$('[data-text]').forEach((el) => (el.textContent = t(el.dataset.text)));
   $$('[data-title]').forEach((el) => {
@@ -180,6 +184,7 @@ async function refresh(force = false) {
     }
     const latest = await api('state');
     if (!data) {
+      if (['darwin', 'win32'].includes(latest.platform)) platform = latest.platform;
       if (latest.view?.collapsed) {
         collapsed = new Set(latest.view.collapsed);
         sort = latest.view.sort || 'original';
@@ -753,6 +758,17 @@ const actionMap = {
 
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[data-launch]');
+  if (a && !window.treeHost && a.dataset.mode === 'new') {
+    const item = project(a.dataset.launch);
+    const root = item?.roots[Number(a.dataset.index)];
+    if (root && root.startsWith('/') !== (platform === 'darwin')) {
+      e.preventDefault();
+      pop.hidden = true;
+      if (dialog.open && $('#err')) $('#err').textContent = t('foreignPath');
+      else showMessage(t('foreignPath'));
+      return;
+    }
+  }
   if (a && window.treeHost) {
     e.preventDefault();
     pop.hidden = true;
