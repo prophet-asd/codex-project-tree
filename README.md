@@ -41,16 +41,21 @@ On macOS, run `./Open\ Project\ Tree.command --check` from this folder to check 
 
 | Task | How |
 | --- | --- |
-| Create multiple levels | Click **New folder**, type `Studio/Design/Icons`, and choose **Create**. |
-| Move a group | Drag a folder with its contents, select several projects, or choose **⋯ → Move to**. |
+| Create folders | Click **New folder**, type a name and press Enter. Click **+** on a folder to make a subfolder. Enter `Studio/Design/Icons` to create three levels at once. |
+| Move a project | Click **Move** on its row, then search for and select the destination. You can also drag a project or a whole folder into the tree. |
+| Sort several projects | Select projects and click **New folder & move**. One undo restores the previous grouping. Or open the destination and click **Move projects here**. Search by name, folder or path. Selections survive changes to the search. |
+| Create a local project | Click **New project**, type a name and press Enter. You can change the save location or group and ask Codex to start a new chat. |
+| Add an existing project | Choose **New project → Existing folder**, then browse or paste the path. |
 | Find a project | Press **⌘K** on Mac or **Ctrl+K** on Windows to search names, aliases, folders and paths. Star frequent projects. |
 | Resume work | **Resume** opens the local chat recorded at the last refresh. **New chat** uses a project directory. **Open** opens a ChatGPT project in your browser. |
 | Undo or redo | Use **⌘Z** and **⇧⌘Z** on Mac, or **Ctrl+Z** and **Ctrl+Y** on Windows. The local index retains up to 40 edits. |
 | Change language | Use **Language** at the bottom of the folder panel. **Automatic** follows the host or browser. Choose **English** or **简体中文** to override it. Project names stay unchanged. |
 
+**New folder** creates a virtual group. Only **Blank project** creates an empty directory on disk. The default parent is `%USERPROFILE%\Documents\Codex\Projects` on Windows or `~/Projects` on Mac. Existing directories stay intact. Undo removes the shortcut and leaves the directory and files on disk.
+
 ## Refresh and sidebar sync
 
-**“Refresh Project Tree”** imports the current catalog using Codex desktop tools. New projects start in **Unfiled**. Existing groups, stars and aliases survive a refresh. Local and ChatGPT projects with the same name stay separate.
+**“Refresh Project Tree”** imports the current catalog using Codex desktop tools. New projects start in **Unfiled**. Existing groups, stars and aliases survive a refresh. Local and ChatGPT projects with the same name stay separate. New and manually linked directories start as shortcuts. When Codex recognizes the same path as a local project, refresh to merge the entries and keep the existing group.
 
 **“Sync Project Tree to the sidebar”** asks Codex to create or reuse matching top-level sections and move visible projects by ID. It saves a local snapshot of the previous arrangement first. Nested groups stay in the plugin. Manual shortcuts are skipped. A project hidden by the native sidebar remains available in Project Tree.
 
@@ -62,7 +67,7 @@ Dragging or refreshing changes the local tree only. To restore the previous side
 - Mac shortcuts accept paths like `~/Projects/Studio` and `/Volumes/Work/Design`. A backup preserves the original paths. After moving to a different computer, refresh your projects and add shortcuts for any relocated folders.
 - Desktop refresh and sidebar sync use Codex tools and pass relevant project metadata through your Codex session. The plugin does not store chat text or send analytics. Opening ChatGPT uses your signed-in browser.
 - **Backups & help → Export JSON backup** saves folders, aliases, stars and project links. Restoring a backup sends projects missing from it to **Unfiled**. Use **Undo** to reverse a restore.
-- If the list is empty, ask Codex to refresh it in a local chat. If the desktop tools are unavailable, **Add shortcut** can still link a local directory. If a sidebar entry is missing, restart Codex or ask **“Open Project Tree in my browser.”**
+- If the list is empty, ask Codex to refresh it in a local chat. If the desktop tools are unavailable, **New project → Existing folder** can still link a local directory. If a sidebar entry is missing, restart Codex or ask **“Open Project Tree in my browser.”**
 
 ## Update or remove
 
@@ -78,6 +83,8 @@ To uninstall, run `codex plugin remove project-tree@project-tree-local` followed
 ## Development
 
 Run `node --test tests/project-tree.test.mjs` with Node.js 22+ from the repository root. The tests use temporary data and built-in Node modules. The desktop app runs a local stdio MCP server. The browser fallback binds to loopback only.
+
+With Playwright and Chromium installed, run `node --test tests/ui.test.mjs` to check label visibility at several viewport widths, multi-selection, moving and creating projects. Windows uses Edge by default. Set `PROJECT_TREE_BROWSER` to select another browser channel.
 
 ## License
 

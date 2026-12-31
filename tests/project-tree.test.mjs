@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
   mkdtempSync,
+  readdirSync,
+  existsSync,
   readFileSync,
   writeFileSync,
   rmSync,
@@ -35,7 +37,12 @@ import {
   pathName,
   shortcutPath,
 } from '../plugins/project-tree/skills/project-tree/scripts/paths.mjs';
-import { entryLink, linkCommand, projectURL } from '../plugins/project-tree/server/launch.mjs';
+import {
+  entryLink,
+  linkCommand,
+  projectURL,
+  chooserCommand,
+} from '../plugins/project-tree/server/launch.mjs';
 
 const plugin = fileURLToPath(new URL('../plugins/project-tree/', import.meta.url));
 const source = (name) => readFileSync(join(plugin, name), 'utf8');
@@ -317,6 +324,105 @@ test('restore keeps projects added after the backup, without replacing known loc
   assert.throws(() => apply(tree, { type: 'unlink', id: tree.projects[0].id }), {
     messageKey: 'onlyShortcut',
   });
+});
+
+test('create a nested folder and move several projects as one undoable edit', (t) => {
+  const { run, rpc, file } = isolated(t);
+  const seed = sample();
+  run('sync', file(seed));
+  const before = run('list');
+  const parent = before.folders[0].id;
+  const ids = seed.slice(0, 2).map((p) => p.projectId);
+  const edit = (rev, action) => call('edit_tree', { rev, action });
+  const action = { type: 'create', name: 'Work/Icons', parent, ids };
+  const [bad, empty, valid, undo, redo] = rpc(
+    edit(1, { ...action, ids: [ids[0], 'missing'] }),
+    edit(1, { ...action, ids: [] }),
+    edit(1, action),
+    edit(2, { type: 'undo' }),
+    edit(3, { type: 'redo' })
+  ).map((r) => r._meta.projectTree);
+  assert.equal(bad.messageKey, 'missingItem');
+  assert.equal(empty.messageKey, 'needSelection');
+  assert.equal(valid.rev, 2);
+  assert.equal(valid.tree.folders.length, before.folders.length + 2);
+  assert.equal(valid.tree.folders.at(-2).parent, parent);
+  assert.equal(valid.tree.folders.at(-1).id, valid.focus);
+  assert(valid.tree.projects.slice(0, 2).every((p) => p.parent === valid.focus));
+  assert.equal(valid.tree.projects[2].parent, '');
+  assert.deepEqual(undo.tree.folders, before.folders);
+  assert.deepEqual(
+    undo.tree.projects.map((p) => p.parent),
+    before.projects.map((p) => p.parent)
+  );
+  assert.deepEqual(redo.tree, valid.tree);
+});
+
+test('local creation requires a fresh revision, a single leaf name and an unused directory', (t) => {
+  const { home, rpc } = isolated(t);
+  const project = (name, opts = {}) =>
+    call('create_local_project', { rev: 0, parent: '', base: home, name, ...opts });
+  const names = [
+    '',
+    '.',
+    '..',
+    'A/B',
+    'A\\B',
+    'a:b',
+    'NUL.txt',
+    'COM1',
+    'aux',
+    'test.',
+    'a'.repeat(101),
+  ];
+  const replies = rpc(
+    ...names.map((name) => project(name)),
+    project('invalid', { parent: 'gone' }),
+    project('invalid', { base: 'relative' }),
+    project('invalid', { rev: 8 }),
+    project('invalid', { base: join(home, 'absent') }),
+    call('edit_tree', { rev: 0, action: { type: 'project', name: 'invalid', base: home } })
+  ).map((r) => r._meta.projectTree);
+  assert(replies.slice(0, names.length).every((r) => r.messageKey === 'badProjectName'));
+  assert.deepEqual(
+    replies.slice(names.length).map((r) => r.messageKey),
+    ['badProject', 'badPath', 'stale', 'missingDir', 'unsupported']
+  );
+  assert.deepEqual(readdirSync(home), []);
+  const name = 'Draft & 文件 #1';
+  const target = join(home, name);
+  const [created] = rpc(project(name));
+  assert(!created.isError);
+  const { tree, linkedId } = created._meta.projectTree;
+  assert.equal(tree.projects[0].id, linkedId);
+  assert.deepEqual(tree.projects[0].roots, [target]);
+  assert.deepEqual(readdirSync(target), []);
+  assert(!JSON.stringify(created.content).includes(target));
+  writeFileSync(join(target, 'example.txt'), 'keep me');
+  const [undo, existing, conflict, redo] = rpc(
+    call('edit_tree', { rev: 1, action: { type: 'undo' } }),
+    project(name, { rev: 2 }),
+    project('stale', { rev: 1 }),
+    call('edit_tree', { rev: 2, action: { type: 'redo' } })
+  ).map((r) => r._meta.projectTree);
+  assert.equal(undo.tree.projects.length, 0);
+  assert.equal(existing.messageKey, 'folderExists');
+  assert.equal(conflict.code, 409);
+  assert(!existsSync(join(home, 'stale')));
+  assert.deepEqual(redo.tree, tree);
+  assert.equal(readFileSync(join(target, 'example.txt'), 'utf8'), 'keep me');
+});
+
+test('native directory dialogs use fixed OS commands and handle cancellation', () => {
+  const mac = chooserCommand('darwin'),
+    win = chooserCommand('win32');
+  assert.equal(mac.file, '/usr/bin/osascript');
+  assert.match(mac.args[1], /choose folder/);
+  assert.match(mac.args[1], /on error number -128/);
+  assert.match(win.file, /powershell\.exe$/i);
+  assert(win.args.includes('-NoProfile') && win.args.includes('-STA'));
+  assert.match(win.args.at(-1), /FolderBrowserDialog/);
+  assert.throws(() => chooserCommand('other'), { messageKey: 'chooseFailed' });
 });
 
 test('sidebar planning groups deep descendants, leaves unfiled items and omits shortcuts', (t) => {

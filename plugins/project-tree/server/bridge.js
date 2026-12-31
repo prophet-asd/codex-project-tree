@@ -16,7 +16,10 @@ function installTreeBridge(App, version) {
   const connected = host.connect(undefined, { timeout: 12000 });
   const call = async (name, args = {}) => {
     await connected;
-    const result = await host.callServerTool({ name, arguments: args });
+    const result = await host.callServerTool(
+      { name, arguments: args },
+      name === 'choose_project_folder' ? { timeout: 125000 } : undefined
+    );
     const data = unpack(result);
     if (result.isError || data?.error) {
       throw Object.assign(new Error(data?.error || result.content?.[0]?.text || 'failed'), {
@@ -44,6 +47,8 @@ function installTreeBridge(App, version) {
       }
       if (route === 'ping') return call('get_tree', { since: rev });
       if (route === 'view') return call('set_tree_view', action);
+      if (route === 'choose') return call('choose_project_folder');
+      if (route === 'project') return call('create_local_project', { ...action, rev });
       if (route === 'change') return call('edit_tree', { action, rev });
       throw problem('invalidAction');
     },

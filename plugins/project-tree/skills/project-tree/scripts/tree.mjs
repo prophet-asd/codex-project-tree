@@ -8,7 +8,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fresh, sync, validate, apply } from './model.mjs';
-import { dataDirectory } from './paths.mjs';
+import { dataDirectory, pathStyle, rootKey, shortcutPath } from './paths.mjs';
+import { chooseDirectory } from '../../../server/launch.mjs';
 
 const self = fileURLToPath(import.meta.url);
 export const version = JSON.parse(
@@ -18,6 +19,10 @@ const root = process.env.PROJECT_TREE_HOME || dataDirectory(process.platform, os
 const db = path.join(root, 'tree.json'),
   run = path.join(root, 'session.json');
 const preferences = path.join(root, 'view.json');
+const projectHome =
+  process.platform === 'win32'
+    ? path.join(os.homedir(), 'Documents', 'Codex', 'Projects')
+    : path.join(os.homedir(), 'Projects');
 const assets = path.resolve(path.dirname(self), '../assets');
 fs.mkdirSync(root, { recursive: true, mode: 0o700 });
 function read(file) {
@@ -50,6 +55,8 @@ function summary(d) {
     canRedo: d.redo.length > 0,
     view,
     platform: process.platform,
+    appVersion: version,
+    projectHome,
   };
 }
 function rememberView({ sort, collapsed, language }) {
@@ -88,7 +95,42 @@ function sidebarPlan() {
   return { rev, groups, unfiled };
 }
 export { load, commit, summary, rememberView, sidebarPlan, root };
-function commit(a, rev, allowSync = false) {
+// A dedicated app action creates one new, empty directory. Generic edits,
+// restore, undo and redo only affect the project index.
+export function createLocalProject({ name, base, parent }, rev) {
+  if (!Number.isSafeInteger(rev)) throw problem('noVersion');
+  const leaf = typeof name === 'string' ? name.trim() : '';
+  if (
+    !leaf ||
+    leaf.length > 100 ||
+    /[\x00-\x1f\\/:*?"<>|]|\.$/.test(leaf) ||
+    /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?$/i.test(leaf)
+  )
+    throw problem('badProjectName');
+  const directory = shortcutPath(base);
+  if (
+    pathStyle(directory) !== (process.platform === 'win32' ? 'win32' : 'posix') ||
+    (process.platform === 'win32' && directory.slice(2).includes(':'))
+  )
+    throw problem('badPath');
+  const location = path.resolve(directory);
+  const target = path.join(location, leaf);
+  if (path.dirname(target) !== location || target.length > 4096) throw problem('badProjectName');
+  return commit({ type: 'link', name: leaf, path: target, parent }, rev, false, () => {
+    try {
+      if (rootKey(location) === rootKey(projectHome))
+        fs.mkdirSync(projectHome, { recursive: true, mode: 0o700 });
+      if (!fs.statSync(location, { throwIfNoEntry: false })?.isDirectory()) throw problem('missingDir');
+      // Exclusive creation. An existing directory, file or symlink is never reused.
+      fs.mkdirSync(target, { mode: 0o700 });
+    } catch (e) {
+      if (e.messageKey) throw e;
+      if (e.code === 'EEXIST') throw problem('folderExists');
+      throw problem('createFailed');
+    }
+  });
+}
+function commit(a, rev, allowSync = false, beforeSave) {
   const file = path.join(root, 'write.lock');
   if (fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs > 120000) fs.unlinkSync(file);
   const lock = fs.openSync(file, 'wx', 0o600);
@@ -113,7 +155,13 @@ function commit(a, rev, allowSync = false) {
       d.tree = modified;
     }
     d.rev++;
-    save(db, d);
+    beforeSave?.();
+    try {
+      save(db, d);
+    } catch (e) {
+      if (beforeSave) throw problem('indexFailed');
+      throw e;
+    }
     return { ...summary(d), ...meta };
   } finally {
     fs.closeSync(lock);
@@ -166,7 +214,7 @@ function start() {
         return reply(200, { ok: true, rev: load().rev, version });
       if (
         req.method === 'POST' &&
-        ['/change', '/view'].includes(req.url) &&
+        ['/change', '/view', '/project', '/choose'].includes(req.url) &&
         req.headers.origin === origin &&
         req.headers['content-type'] === 'application/json'
       ) {
@@ -180,6 +228,8 @@ function start() {
         const { action, rev } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if (!Number.isSafeInteger(rev)) throw problem('noVersion');
         if (req.url === '/view') return reply(200, rememberView(action));
+        if (req.url === '/project') return reply(200, createLocalProject(action, rev));
+        if (req.url === '/choose') return reply(200, await chooseDirectory());
         return reply(200, commit(action, rev));
       }
       fail(404, 'badRequest');

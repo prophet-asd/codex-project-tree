@@ -162,7 +162,8 @@ export function sync(s, entries) {
 }
 export function apply(s, a) {
   check(a && typeof a.type === 'string');
-  let focus = '';
+  let focus = '',
+    linkedId;
   const all = [...s.folders, ...s.projects];
   const project = (id) => byId(s.projects, id);
   const folder = (id) => byId(s.folders, id);
@@ -171,6 +172,10 @@ export function apply(s, a) {
     case 'create':
       ensureParent(s, parent);
       focus = makePath(s, parent, a.name, true);
+      if (a.ids !== undefined) {
+        check(Array.isArray(a.ids) && a.ids.length, 'needSelection');
+        for (const id of a.ids) project(id).parent = focus;
+      }
       break;
     case 'rename': {
       const f = folder(a.id);
@@ -212,8 +217,9 @@ export function apply(s, a) {
         'alreadyLinked'
       );
       const name = a.name?.trim() || pathName(root);
+      linkedId = randomUUID();
       s.projects.push({
-        id: randomUUID(),
+        id: linkedId,
         kind: 'link',
         name,
         roots: [root],
@@ -247,5 +253,5 @@ export function apply(s, a) {
       throw problem('unsupported');
   }
   validate(s);
-  return { focus };
+  return linkedId ? { focus, linkedId } : { focus };
 }

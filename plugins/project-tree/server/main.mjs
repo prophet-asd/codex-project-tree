@@ -3,8 +3,15 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { problem, languageOf, translate } from '../skills/project-tree/assets/strings.mjs';
-import { load, summary, commit, rememberView, version } from '../skills/project-tree/scripts/tree.mjs';
-import { openProject } from './launch.mjs';
+import {
+  load,
+  summary,
+  commit,
+  createLocalProject,
+  rememberView,
+  version,
+} from '../skills/project-tree/scripts/tree.mjs';
+import { openProject, chooseDirectory } from './launch.mjs';
 
 const base = fileURLToPath(new URL('../', import.meta.url));
 const read = (name) => fs.readFileSync(path.join(base, name), 'utf8');
@@ -138,6 +145,28 @@ const tools = [
     false
   ),
   helper(
+    'choose_project_folder',
+    label('Choose a folder', '选择目录'),
+    label('Show the system folder picker on this computer.', '打开此电脑的系统目录选择窗口。'),
+    object(),
+    false
+  ),
+  helper(
+    'create_local_project',
+    label('Create a local project', '新建本地项目'),
+    label(
+      'Create an empty directory and add it to the selected group.',
+      '创建一个空目录，作为项目加入所选分组。'
+    ),
+    object({ name: string, base: string, parent: string, rev: integer }, [
+      'name',
+      'base',
+      'parent',
+      'rev',
+    ]),
+    false
+  ),
+  helper(
     'open_local_project',
     label('Open a local project', '打开本地项目'),
     label(
@@ -214,6 +243,11 @@ async function call(name, args) {
         );
         validInput(Buffer.byteLength(JSON.stringify(args.action)) < 4 * 1024 * 1024);
         return toolResult(commit(args.action, args.rev));
+      case 'choose_project_folder':
+        return toolResult(await chooseDirectory());
+      case 'create_local_project':
+        validInput(typeof args.parent === 'string');
+        return toolResult(createLocalProject(args, args.rev));
       case 'open_local_project':
         return toolResult(await openProject(load().tree, args));
       default:

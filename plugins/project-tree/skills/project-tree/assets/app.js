@@ -144,7 +144,11 @@ const showMessage = (msg, undo = false) => {
 async function api(route, action) {
   if (window.treeHost) return window.treeHost.api(route, action, data?.rev);
   const headers = { 'X-Project-Tree': token };
-  const options = { headers, cache: 'no-store', signal: AbortSignal.timeout(6000) };
+  const options = {
+    headers,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(route === 'choose' ? 125000 : 6000),
+  };
   if (action) {
     headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify({ action, rev: data.rev });
@@ -173,7 +177,7 @@ function remember() {
   prefQueue = prefQueue.then(() => api('view', prefs)).catch(() => showMessage(t('viewFailed')));
 }
 async function refresh(force = false) {
-  if (busy || (!force && dialog.open)) return;
+  if (busy || (!force && (dialog.open || $('#folderDraft')))) return;
   try {
     if (!force && data) {
       const { rev } = await api('ping');
@@ -206,7 +210,8 @@ async function change(action, msg) {
   busy = true;
   try {
     const before = data.rev;
-    data = await api('change', action);
+    const { type, ...fields } = action;
+    data = type === 'project' ? await api('project', fields) : await api('change', action);
     warn('');
     if (dialog.open) dialog.close();
     if (['move', 'restore', 'create', 'dissolve', 'undo', 'redo'].includes(action.type))
@@ -237,6 +242,7 @@ async function change(action, msg) {
       } catch {}
     }
     if (dialog.open && $('#err')) $('#err').textContent = errorText(e);
+    else if (action.type === 'create' && $('#draftError')) $('#draftError').textContent = errorText(e);
     else showMessage(errorText(e));
     return false;
   } finally {
@@ -334,6 +340,7 @@ function row(p) {
     </div></div>
    <button class="place" data-act="nav" data-id="${p.parent || 'inbox'}" title="${safe(here)}">${p.parent ? folderIcon(folder(p.parent), 16) : icon('tray', 16)}<span class="trunc">${safe(here)}</span></button>
    <div class="subactions"><button class="icon star ${p.star ? 'on' : ''}" data-act="star" data-id="${id}" title="${p.star ? t('unstar') : t('star')}" aria-pressed="${p.star}">${icon('star', 16, p.star ? 'currentColor' : 'none')}</button>
+    <button class="quick-move tiny" data-act="move" data-id="${id}" title="${safe(t('moveNamed', { name: projectName(p) }))}" aria-label="${safe(t('moveNamed', { name: projectName(p) }))}">${icon('move', 16)}<span>${t('move')}</span></button>
     ${link(p, cloud ? t('open') : p.thread ? t('resume') : t('newChat'))}${ib('pmenu', id, 'more', t('projectActions'))}</div></div>`;
 }
 function render() {
@@ -341,6 +348,7 @@ function render() {
   if (!folder(view) && !names[view]) view = 'all';
   pop.hidden = true;
   sidebar();
+  $('#version').textContent = data.appVersion ? 'v' + data.appVersion : '';
   $('#undo').disabled = !data.canUndo;
   $('#redo').disabled = !data.canRedo;
   const current = folder(view),
@@ -403,7 +411,7 @@ function render() {
   selected = new Set([...selected].filter((id) => visible.some((p) => p.id === id)));
   $('#body').innerHTML =
     crumb +
-    `<div class="titleline">${current && !q ? folderIcon(current, 28) : ''}<h1>${safe(title)}</h1><span class="badge">${visible.length}</span>${!q && current ? ib('fmenu', view, 'more', t('currentActions')) : ''}</div>
+    `<div class="titleline">${current && !q ? folderIcon(current, 28) : ''}<h1>${safe(title)}</h1><span class="badge">${visible.length}</span>${!q && current ? ib('fmenu', view, 'more', t('currentActions')) : ''}${current && !q ? `<button class="btn end bring" data-act="bring" data-id="${scope}">${icon('move', 16)}${t('bring')}</button>` : ''}</div>
    <div class="detail">${safe(info || t('none'))}${current && cards.length && !q ? ' · ' + t('includes') : ''}</div>
    ${cards.length ? `<div class="grid">${cards.map(card).join('')}</div>` : ''}
    <div class="sectionbar"><h2>${q ? t('matching') : current ? t('inFolder') : t('list')}</h2>
@@ -413,7 +421,7 @@ function render() {
    ${
      visible.length
        ? `<div class="table"><div class="thead"><label class="group"><input type="checkbox" id="all" title="${t('selectAll')}">${t('name')}</label><span>${t('location')}</span><span>${t('actions')}</span></div>${visible.map(row).join('')}</div>`
-       : `<div class="empty">${icon(q ? 'search' : view === 'stars' ? 'star' : 'folder', 32)}<strong>${empty[0]}</strong><span>${empty[1]}</span>${!q && current ? `<button class="btn" data-act="bring">${icon('move')}${t('bring')}</button>` : ''}</div>`
+       : `<div class="empty">${icon(q ? 'search' : view === 'stars' ? 'star' : 'folder', 32)}<strong>${empty[0]}</strong><span>${empty[1]}</span></div>`
    }`;
   updateSelection();
 }
@@ -427,7 +435,7 @@ function updateSelection() {
     e.closest('.entry').classList.toggle('chosen', e.checked);
   });
   $('#bulk').innerHTML = selected.size
-    ? `<div class="actionbar"><strong>${t('selected', { n: selected.size })}</strong><button class="btn end" data-act="bulk">${icon('move', 15)}${t('moveTo')}</button>${ib('clear', '', 'close', t('clear'))}</div>`
+    ? `<div class="actionbar"><strong>${t('selected', { n: selected.size })}</strong><button class="btn end" data-act="groupSelection" title="${t('groupSelection')}">${icon('newfolder', 16)}${t('groupSelection')}</button><button class="btn" data-act="bulk">${icon('move', 15)}${t('moveTo')}</button>${ib('clear', '', 'close', t('clear'))}</div>`
     : '';
 }
 
@@ -454,6 +462,7 @@ function folderMenu(el, id, point) {
   menu(
     el,
     option('create', id, 'newfolder', t('newChild')) +
+      option('newProject', id, 'plus', t('newProject')) +
       option('bring', id, 'plus', t('bring')) +
       option('rename', id, 'rename', t('renameColor')) +
       option('move', id, 'move', t('moveMenu')) +
@@ -491,15 +500,17 @@ function projectMenu(el, id, point) {
   );
 }
 function modal(title, html, submit, ok = t('ok'), danger = false) {
-  dialog.innerHTML = `<form id="form"><div class="dialoghead"><h2>${safe(title)}</h2>${ib('cancel', '', 'close', t('close'), 'end')}</div>${html}
+  dialog.innerHTML = `<form id="form"><div class="dialoghead"><h2 id="dialogTitle">${safe(title)}</h2>${ib('cancel', '', 'close', t('close'), 'end')}</div>${html}
    <div class="err" role="alert" id="err"></div>
    ${submit ? `<div class="bottom"><button type="button" class="btn" data-act="cancel">${t('cancel')}</button><button type="submit" class="btn ${danger ? 'danger' : 'primary'}">${safe(ok)}</button></div>` : ''}</form>`;
   $('#form').onsubmit = (e) => {
     e.preventDefault();
     if (submit && !busy) submit(new FormData(e.target));
   };
+  dialog.setAttribute('aria-labelledby', 'dialogTitle');
   if (!dialog.open) dialog.showModal();
-  const input = dialog.querySelector('input[type=text]');
+  dialog.scrollTop = 0;
+  const input = dialog.querySelector('input[type=text],input[type=search]');
   if (input) {
     input.focus();
     input.select();
@@ -507,58 +518,282 @@ function modal(title, html, submit, ok = t('ok'), danger = false) {
 }
 const field = (title, name, placeholder = '', value = '', required = false, max = 100) =>
   `<label class="field">${safe(title)}<input autocomplete="off" type="text" name="${name}" maxlength="${max}" placeholder="${safe(placeholder)}" value="${safe(value)}" ${required ? 'required' : ''}></label>`;
+function folderChoices(exclude = '') {
+  const list = [],
+    stack = child('').reverse();
+  while (stack.length) {
+    const f = stack.pop();
+    if (f.id === exclude) continue;
+    list.push(f);
+    stack.push(...child(f.id).reverse());
+  }
+  return list;
+}
+function destinationField(id, top, label = t('where')) {
+  const options = [{ id: '', name: top }, ...folderChoices()]
+    .map(
+      (f) =>
+        `<option value="${f.id}" ${f.id === id ? 'selected' : ''}>${safe(f.id ? trail(f.id) : top)}</option>`
+    )
+    .join('');
+  return `<label class="where">${safe(label)}<select name="parent">${options}</select></label>`;
+}
 function createAt(id) {
-  modal(
-    id ? t('newChild') : t('newFolder'),
-    `<p>${t('where')} · ${safe(id ? trail(id) : t('root'))}</p>` +
-      field(t('folderName'), 'name', t('folderExample'), '', true, 512) +
-      `<p>${t('pathHint')}</p>`,
-    (d) => change({ type: 'create', parent: id, name: d.get('name') }, t('created')),
-    t('create')
+  if (busy) return;
+  document.body.classList.remove('nav');
+  const previous = $('#folderDraft');
+  const name = previous?.elements.namedItem('name').value || '';
+  previous?.remove();
+  $('.detail').insertAdjacentHTML(
+    'afterend',
+    `<form id="folderDraft" aria-label="${t('newFolder')}">
+     <div class="draft-row">
+       ${folderIcon(folder(id), 22)}
+       <input type="text" name="name" required maxlength="512" autocomplete="off" aria-label="${t('folderName')}" placeholder="${t('draftHint')}">
+       ${destinationField(id, t('root'))}
+       <button class="btn primary" type="submit">${t('create')}</button>
+       ${ib('cancelDraft', '', 'close', t('cancel'))}
+     </div><div id="draftError" role="alert"></div>
+    </form>`
   );
+  const form = $('#folderDraft'),
+    input = form.elements.namedItem('name');
+  input.value = name;
+  input.oninput = () => ($('#draftError').textContent = '');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    change({ type: 'create', name: input.value, parent: form.elements.parent.value }, t('created'));
+  };
+  form.scrollIntoView({ block: 'nearest' });
+  input.focus();
+}
+function groupItems(id, ids, name = '') {
+  modal(
+    t('groupSelection'),
+    field(t('folderName'), 'name', t('folderExample'), name, true, 512) +
+      destinationField(id, t('root')) +
+      `<p class="help-text">${t('pathHint')}</p>`,
+    (d) =>
+      change(
+        { type: 'create', parent: d.get('parent'), name: d.get('name'), ids },
+        t('createdWithItems', { n: ids.length })
+      ),
+    t('groupCount', { n: ids.length })
+  );
+}
+function projectDialog(dest) {
+  const formState = { fresh: { path: data.projectHome, name: '' }, existing: { path: '', name: '' } };
+  function show(mode) {
+    const fresh = mode === 'fresh';
+    const values = formState[mode];
+    const nameField = field(
+      t(fresh ? 'projectName' : 'linkName'),
+      'name',
+      t(fresh ? 'nameExample' : 'linkFallback'),
+      values.name,
+      fresh
+    );
+    const pathField = `<div class="path-field">${field(t(fresh ? 'saveIn' : 'fullPath'), 'path', t('pathExample'), values.path, true, 4096)}
+        <button type="button" class="btn" id="browse">${icon('folder', 16)}${t('browse')}</button></div>`;
+    modal(
+      t('newProject'),
+      `<div class="modes"><button type="button" data-mode="fresh" aria-pressed="${fresh}">${t('blankProject')}</button>
+        <button type="button" data-mode="existing" aria-pressed="${!fresh}">${t('useExisting')}</button></div>` +
+        (fresh ? nameField + pathField : pathField + nameField) +
+        destinationField(dest, t('inbox'), t('projectGroup')) +
+        `<label class="launch-check"><input type="checkbox" name="open">${t('launchAfter')}</label>` +
+        `<p class="help-text">${t(fresh ? 'createNotice' : 'existingNotice')}</p>`,
+      async (d) => {
+        const parent = d.get('parent'),
+          name = d.get('name'),
+          path = d.get('path');
+        const action = fresh
+          ? { type: 'project', name, base: path, parent }
+          : { type: 'link', name, path, parent };
+        if (!(await change(action, t(fresh ? 'projectCreated' : 'linked')))) return;
+        const id = data.linkedId;
+        navigate(parent || 'inbox');
+        const added = $('.entry[data-item="' + id + '"]');
+        added?.scrollIntoView({ block: 'nearest' });
+        added?.classList.add('recent');
+        if (d.has('open')) added?.querySelector('a.open')?.click();
+      },
+      t(fresh ? 'create' : 'add')
+    );
+    const form = $('#form'),
+      browse = $('#browse'),
+      path = form.elements.path;
+    path.title = path.value;
+    path.oninput = () => (path.title = path.value);
+    for (const tab of $$('.modes button'))
+      tab.onclick = () => {
+        if (tab.dataset.mode === mode || busy) return;
+        dest = form.elements.parent.value;
+        formState[mode] = { name: form.elements.namedItem('name').value, path: path.value };
+        show(tab.dataset.mode);
+      };
+    browse.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      $('#err').textContent = '';
+      browse.disabled = true;
+      const label = browse.innerHTML;
+      browse.textContent = t('choosing');
+      form.querySelector('[type=submit]').disabled = true;
+      try {
+        const result = await api('choose', {});
+        if (form.isConnected && result.path) {
+          path.value = path.title = result.path;
+          path.setCustomValidity('');
+          if (fresh) form.elements.namedItem('name').focus();
+          else form.querySelector('[type=submit]').focus();
+        }
+      } catch (e) {
+        if (form.isConnected) $('#err').textContent = errorText(e, 'chooseFailed');
+      } finally {
+        busy = false;
+        browse.innerHTML = label;
+        browse.disabled = false;
+        form.querySelector('[type=submit]').disabled = false;
+      }
+    };
+  }
+  show('fresh');
+}
+function filterField(key) {
+  return `<input type="search" id="filterItems" autocomplete="off" placeholder="${t(key)}" aria-label="${t(key)}">`;
+}
+// Keep every row in the DOM so selections survive searches, including hidden ones.
+function filterItems(items, onFilter) {
+  const filter = $('#filterItems');
+  const rows = $$('.destinations > [data-choice]');
+  const normalize = (text) =>
+    text
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/\s*[/\\]\s*/g, '/');
+  const keys = items.map(normalize);
+  filter.oninput = () => {
+    const terms = normalize(filter.value).trim().split(/\s+/);
+    rows.forEach((el, i) => (el.hidden = !terms.every((term) => keys[i].includes(term))));
+    $('#noChoices').hidden = rows.some((el) => !el.hidden);
+    $('.destinations').scrollTop = 0;
+    onFilter?.();
+  };
+  filter.oninput();
+  return rows;
 }
 function moveItems(ids) {
   const own = folder(ids[0]);
-  const choices = [
-    { id: '', name: own ? t('root') : t('inbox') },
-    ...folders()
-      .filter((f) => !ids.some((id) => under(f.id, id)))
-      .map((f) => ({ id: f.id, name: trail(f.id), color: f.color })),
-  ];
   const current = (own || project(ids[0])).parent;
   const same = ids.every((id) => (folder(id) || project(id)).parent === current);
+  const choices = [
+    { id: '', name: own ? t('root') : t('inbox') },
+    ...folderChoices(own?.id).map((f) => ({ ...f, name: trail(f.id) })),
+  ];
   const items = choices
     .map(
       (f) =>
-        `<label title="${safe(f.name)}"><input type="radio" name="dest" required value="${f.id}" ${same && f.id === current ? 'checked' : ''}>${f.id ? folderIcon(f, 16) : icon('tray', 16)}<span class="trunc">${safe(f.name)}</span></label>`
+        `<button type="button" data-choice="${f.id}" title="${safe(f.name)}" ${same && f.id === current ? 'disabled' : ''}>
+       ${f.id ? folderIcon(f, 19) : icon('tray', 18)}<span class="choice-name">${safe(f.name)}</span>
+       ${same && f.id === current ? `<small>${t('current')}</small>` : icon('right', 14)}
+     </button>`
     )
     .join('');
   modal(
     t('moveTo'),
-    `<p>${ids.length === 1 ? safe(own?.name || projectName(project(ids[0]))) : t('selected', { n: ids.length })}</p><div class="destinations">${items}</div>`,
-    (d) => {
-      const dest = d.get('dest');
-      change(
-        { type: 'move', parent: dest, ids },
-        t('moved', { dest: dest ? trail(dest) : own ? t('root') : t('inbox') })
-      );
-    },
-    t('move')
+    `<p class="subject">${ids.length === 1 ? safe(own?.name || projectName(project(ids[0]))) : t('selected', { n: ids.length })}</p>` +
+      filterField('findFolder') +
+      `<div class="destinations">${items}<p id="noChoices" hidden>${t('noFolderFound')}</p></div>` +
+      (own
+        ? ''
+        : `<button type="button" class="rowbtn create-move" id="createMove">${icon('newfolder', 17)}${t('groupSelection')}</button>`)
   );
+  const rows = filterItems(choices.map((f) => f.name));
+  rows.forEach(
+    (el, i) =>
+      (el.onclick = () =>
+        change({ type: 'move', parent: choices[i].id, ids }, t('moved', { dest: choices[i].name })))
+  );
+  const filter = $('#filterItems');
+  if (!own) $('#createMove').onclick = () => groupItems(q ? '' : parent(), ids, filter.value.trim());
+  filter.onkeydown = (e) => {
+    if (e.isComposing || !['Enter', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const matches = rows.filter((x) => !x.hidden && !x.disabled);
+    if (e.key === 'Enter' && matches.length === 1 && filter.value.trim()) matches[0].click();
+    else matches[0]?.focus();
+  };
 }
 function bringTo(id) {
   const remain = projects().filter((p) => p.parent !== id);
+  const desc = `<p class="subject">${safe(t('bringDesc', { dest: trail(id) }))}</p>`;
+  if (!remain.length) {
+    modal(
+      t('bring'),
+      desc +
+        `<p>${t(projects().length ? 'noOther' : 'firstHint')}</p>` +
+        `<button type="button" class="btn primary" data-act="newProject" data-id="${id}">${icon('plus')}${t('newProject')}</button>`
+    );
+    return;
+  }
+  const labels = remain.map((p) => projectName(p));
   const items = remain
-    .map(
-      (p) =>
-        `<label><input type="checkbox" name="ids" value="${p.id}"><span class="trunc">${safe(projectName(p))} · ${kind(p)}</span></label>`
-    )
+    .map((p, i) => {
+      const name = labels[i],
+        here = trail(p.parent);
+      const detail = [kind(p), here];
+      if (p.alias && p.name !== p.alias) detail.push(p.name);
+      if (p.roots.length && labels.indexOf(name) !== labels.lastIndexOf(name)) detail.push(p.roots[0]);
+      return `<label data-choice="${p.id}" title="${safe([name, p.name !== name ? p.name : '', here, ...p.roots].filter(Boolean).join('\n'))}">
+     <input type="checkbox" name="ids" value="${p.id}">
+     <span class="pick-info"><strong>${safe(name)}</strong><small>${safe(detail.join(' · '))}</small></span>
+     ${icon(p.kind === 'chatgpt' ? 'cloud' : p.kind === 'link' ? 'link' : 'monitor', 17)}
+     </label>`;
+    })
     .join('');
   modal(
     t('bring'),
-    `<p>${safe(t('bringDesc', { dest: trail(id) }))}</p><div class="destinations">${items || `<p>${t('noOther')}</p>`}</div>`,
-    (d) => change({ type: 'move', parent: id, ids: d.getAll('ids') }, t('brought')),
+    desc +
+      filterField('findProject') +
+      `<div class="pick-bar"><label><input type="checkbox" id="pickVisible"> <span></span></label>
+       <button type="button" class="tiny end" id="clearPicks">${t('clear')}</button></div>` +
+      `<div class="destinations">${items}<p id="noChoices" hidden>${t('noResults')}</p></div>`,
+    (d) => {
+      const ids = d.getAll('ids');
+      if (ids.length) change({ type: 'move', parent: id, ids }, t('broughtCount', { n: ids.length }));
+    },
     t('bringSubmit')
+  );
+  const checks = $$('.destinations input');
+  const all = $('#pickVisible'),
+    clear = $('#clearPicks'),
+    submit = $('#form [type=submit]');
+  const shown = () => checks.filter((box) => !box.closest('label').hidden);
+  function update() {
+    const visible = shown(),
+      count = checks.filter((box) => box.checked).length;
+    const picked = visible.filter((box) => box.checked).length;
+    all.checked = !!visible.length && picked === visible.length;
+    all.indeterminate = !!picked && picked !== visible.length;
+    all.disabled = !visible.length;
+    $('.pick-bar span').textContent = t('pickShown', { n: visible.length });
+    clear.hidden = !count;
+    submit.disabled = !count;
+    submit.textContent = count ? t('moveCount', { n: count }) : t('bringSubmit');
+  }
+  all.onchange = () => {
+    shown().forEach((box) => (box.checked = all.checked));
+    update();
+  };
+  clear.onclick = () => {
+    checks.forEach((box) => (box.checked = false));
+    update();
+  };
+  $('.destinations').onchange = update;
+  filterItems(
+    remain.map((p) => [p.alias, p.name, kind(p), ...p.roots, trail(p.parent)].join('\n')),
+    update
   );
 }
 async function backup() {
@@ -666,6 +901,11 @@ const actionMap = {
   move: (id) => moveItems([id]),
   bring: (id) => bringTo(id || view),
   bulk: () => moveItems([...selected]),
+  groupSelection: () => groupItems(q ? '' : parent(), [...selected]),
+  cancelDraft: () => {
+    $('#folderDraft')?.remove();
+    $('[data-act=newHere]').focus();
+  },
   clear: () => {
     selected.clear();
     updateSelection();
@@ -690,25 +930,7 @@ const actionMap = {
       t('save')
     );
   },
-  link: () => {
-    const dest = q ? '' : parent();
-    modal(
-      t('linkFolder'),
-      `<p>${safe(t('linkDesc', { dest: trail(dest) }))}</p>` +
-        field(t('fullPath'), 'path', t('pathExample'), '', true, 4096) +
-        field(t('linkName'), 'name', t('linkFallback')),
-      async (d) => {
-        if (
-          await change(
-            { type: 'link', name: d.get('name'), path: d.get('path'), parent: dest },
-            t('linked')
-          )
-        )
-          navigate(dest || 'inbox');
-      },
-      t('add')
-    );
-  },
+  newProject: (id) => projectDialog(id || (q ? '' : parent())),
   unlink: (id) =>
     modal(
       t('unlink'),
@@ -846,6 +1068,13 @@ document.addEventListener('keydown', (e) => {
   if (!data || dialog.open || e.isComposing) return;
   const key = e.key.toLowerCase(),
     mod = e.ctrlKey || e.metaKey;
+  if (e.target.closest('#folderDraft')) {
+    if (key === 'escape') {
+      e.preventDefault();
+      actionMap.cancelDraft();
+    }
+    return;
+  }
   if (key === 'escape') {
     if (!pop.hidden) pop.hidden = true;
     else if (document.body.classList.contains('nav')) document.body.classList.remove('nav');
@@ -861,11 +1090,12 @@ document.addEventListener('keydown', (e) => {
     query.focus();
     query.select();
   }
-  if (e.target === query) return;
   if (mod && e.shiftKey && key === 'n') {
     e.preventDefault();
     actionMap.newHere();
+    return;
   }
+  if (e.target === query) return;
   if (mod && (key === 'z' || key === 'y')) {
     e.preventDefault();
     const redo = key === 'y' || e.shiftKey;

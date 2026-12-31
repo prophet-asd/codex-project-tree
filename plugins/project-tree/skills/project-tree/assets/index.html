@@ -29,7 +29,7 @@
         <option value="zh" lang="zh-CN">简体中文</option>
       </select>
     </label>
-    <div class="save"><i></i><span id="status">Connecting…</span></div>
+    <div class="save"><i></i><span id="status">Connecting…</span><span class="end" id="version"></span></div>
   </div>
 </aside>
 <main>
@@ -40,8 +40,8 @@
       <button class="icon" data-act="undo" id="undo" data-title="undoKey" title="Undo (Ctrl+Z)" data-i="undo" disabled></button>
       <button class="icon" data-act="redo" id="redo" data-title="redoKey" title="Redo (Ctrl+Y)" data-i="redo" disabled></button>
       <b class="divider"></b>
-      <button class="btn add" data-act="link" data-title="addLink" title="Add a shortcut to a local folder"><span data-i="plus"></span><span class="optional" data-text="addDir">Add shortcut</span></button>
-      <button class="btn primary" data-act="newHere" data-title="newKey" title="New folder here (Ctrl+Shift+N)"><span data-i="newfolder"></span><span class="create-label" data-text="newFolder">New folder</span></button>
+      <button class="btn" data-act="newHere" data-title="newKey" title="New folder here (Ctrl+Shift+N)"><span data-i="newfolder"></span><span data-text="newFolder">New folder</span></button>
+      <button class="btn primary" data-act="newProject" data-title="newProjectHint" title="Create a project or add an existing folder"><span data-i="plus"></span><span data-text="newProject">New project</span></button>
     </div>
   </header>
   <div id="warning" hidden role="alert"><span></span> <button data-act="retry" data-text="retry">Retry</button></div>

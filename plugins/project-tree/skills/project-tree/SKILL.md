@@ -23,6 +23,8 @@ Write the minimal array to a private temporary UTF-8 JSON file. Run `node $tree 
 
 ## Organize · 整理
 
+- For interactive use, **New folder** / **新建文件夹** creates a virtual group. **Move** / **移动** moves an item when the user chooses a destination. **Move projects here** / **移入项目** searches names, paths and groups and keeps selections across filters.
+- In **New project** / **新建项目**, the blank option creates an empty directory on disk. The existing folder option adds a shortcut. Undo removes the shortcut and leaves all files on disk. Once Codex recognizes the same path, refresh to merge the shortcut while preserving the group.
 - Use `node $tree list` to resolve folder and project IDs. Ask which item the user means if names repeat and context is insufficient.
 - Use `node $tree mkdir 'Design/Icons/Drafts'` to create a nested path. Use `node $tree move 'Design/Icons' $id1 $id2` to move items, creating missing parent folders. Use `/` for the top level.
 - For other edits use `node $tree apply $file` with one JSON object and the current revision from list, for example `{"type":"rename","name":"Print","id":"FOLDER_ID","rev":2}`. Use alias with id and name, star with id, or dissolve with id to lift children one level.
