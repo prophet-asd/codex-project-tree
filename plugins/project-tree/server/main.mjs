@@ -233,6 +233,9 @@ function html() {
       () => '<script type="module">' + safeScript + '</script>'
     );
 }
+// Codex can retire the versioned plugin directory while a sidebar still uses
+// its stdio process. Only cache the static page. Each tool reads live data.
+const homePage = html();
 function toolResult(value, isError = false) {
   const text = isError ? value.error : translate(locale, 'ready');
   return { content: [{ type: 'text', text }], _meta: { projectTree: value }, isError };
@@ -305,7 +308,7 @@ async function handle(method, params) {
     case 'resources/read':
       if (!homeResources.has(params?.uri))
         throw Object.assign(new Error('Unknown resource'), { rpc: -32002 });
-      return { contents: [{ uri: params.uri, mimeType, text: html(), _meta: metadata }] };
+      return { contents: [{ uri: params.uri, mimeType, text: homePage, _meta: metadata }] };
     case 'tools/call': {
       if (!tools.some((t) => t.name === params.name))
         throw Object.assign(new Error('Unknown tool'), { rpc: -32602 });

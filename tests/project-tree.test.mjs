@@ -7,6 +7,7 @@ import {
   existsSync,
   readFileSync,
   writeFileSync,
+  renameSync,
   rmSync,
   cpSync,
   accessSync,
@@ -16,7 +17,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { once } from 'node:events';
 import {
   fresh,
   validate,
@@ -552,6 +555,45 @@ test('sidebar updates keep one stable resource and serve cached addresses from e
   assert.deepEqual(responses.pop().result, {});
   for (const response of responses) assert.equal(response.error?.code, -32002);
 });
+
+test(
+  'a running sidebar survives cache replacement and still reads fresh data',
+  { timeout: 12000 },
+  async (t) => {
+    const { home, opts, run, file } = isolated(t);
+    const installed = join(home, 'installed');
+    cpSync(plugin, installed, { recursive: true });
+    const child = spawn(process.execPath, [join(installed, 'server/main.mjs')], {
+      env: opts.env,
+      windowsHide: true,
+      timeout: 9000,
+    });
+    const closed = once(child, 'close');
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    let id = 0;
+    async function request(method, params = {}) {
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n');
+      const response = JSON.parse((await lines.next()).value);
+      assert.equal(response.error, undefined);
+      return response.result;
+    }
+    try {
+      const list = await request('tools/list');
+      const uri = list.tools.find((e) => e.name === 'open_project_tree')._meta.ui.resourceUri;
+      renameSync(installed, join(home, 'retired'));
+      const seed = sample();
+      run('sync', file(seed));
+      const page = await request('resources/read', { uri });
+      assert(page.contents[0].text.includes('installTreeBridge'));
+      assert(!page.contents[0].text.includes(seed[0].projectId));
+      const state = await request('tools/call', { name: 'open_project_tree', arguments: {} });
+      assert.equal(state._meta.projectTree.tree.projects.length, seed.length);
+    } finally {
+      child.stdin.end();
+      await closed;
+    }
+  }
+);
 
 test('the sidebar app embeds all scripts offline and returns project data only to the app', (t) => {
   const { rpc, run, file } = isolated(t);
