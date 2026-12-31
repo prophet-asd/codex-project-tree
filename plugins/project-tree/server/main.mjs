@@ -30,13 +30,23 @@ const locale = languageOf(
 );
 const label = (en, zh) => (locale === 'zh' ? zh : en);
 const serverInfo = {
-  name: 'project-tree',
+  name: 'project-tree-ui',
   version,
   title: label('Project Tree', '项目树'),
   icons,
 };
 const capabilities = { resources: {}, tools: {} };
-const uri = 'ui://project-tree/home-v' + version.replaceAll('.', '-') + '.html';
+// Discovery and resource reads can use different server lifetimes during updates.
+// Keep both this URI and the MCP server key stable across future releases.
+const uri = 'ui://project-tree/home.html';
+const homeResources = new Set([
+  uri,
+  'ui://project-tree/home-v1-1-1.html',
+  'ui://project-tree/home-v1-2-0.html',
+  'ui://project-tree/home-v1-3-0.html',
+  'ui://project-tree/home-v1-4-0.html',
+  'ui://project-tree/home-v1-5-0.html',
+]);
 const mimeType = 'text/html;profile=mcp-app';
 const ui = { visibility: ['app'] };
 const resource = {
@@ -293,8 +303,9 @@ async function handle(method, params) {
     case 'resources/templates/list':
       return { resourceTemplates: [] };
     case 'resources/read':
-      if (params.uri !== uri) throw Object.assign(new Error('Unknown resource'), { rpc: -32002 });
-      return { contents: [{ uri, mimeType, text: html(), _meta: metadata }] };
+      if (!homeResources.has(params?.uri))
+        throw Object.assign(new Error('Unknown resource'), { rpc: -32002 });
+      return { contents: [{ uri: params.uri, mimeType, text: html(), _meta: metadata }] };
     case 'tools/call': {
       if (!tools.some((t) => t.name === params.name))
         throw Object.assign(new Error('Unknown tool'), { rpc: -32602 });

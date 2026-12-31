@@ -13,12 +13,25 @@ function installTreeBridge(App, version) {
       resolveEntry(result);
     }
   };
-  const connected = host.connect(undefined, { timeout: 12000 });
+  // The SDK closes its transport on a failed handshake. Let Retry create a
+  // fresh one, sharing a single in-flight handshake across focus events.
+  let connection;
+  host.onclose = () => {
+    connection = undefined;
+  };
+  const connect = () => {
+    connection ??= host.connect(undefined, { timeout: 8000 }).catch((error) => {
+      connection = undefined;
+      throw error;
+    });
+    return connection;
+  };
   const call = async (name, args = {}) => {
-    await connected;
+    await connect();
+    const timeout = name === 'choose_project_folder' ? 125000 : name === 'get_tree' ? 8000 : 15000;
     const result = await host.callServerTool(
       { name, arguments: args },
-      name === 'choose_project_folder' ? { timeout: 125000 } : undefined
+      { timeout, resetTimeoutOnProgress: false }
     );
     const data = unpack(result);
     if (result.isError || data?.error) {
@@ -36,8 +49,8 @@ function installTreeBridge(App, version) {
     async api(route, action, rev) {
       if (route === 'state') {
         if (!started) {
+          await connect();
           started = true;
-          await connected;
           const initial =
             first ||
             (await Promise.race([incoming, new Promise((resolve) => setTimeout(resolve, 350))]));
@@ -53,7 +66,7 @@ function installTreeBridge(App, version) {
       throw problem('invalidAction');
     },
     async launch(projectId, mode, rootIndex, cloud) {
-      await connected;
+      await connect();
       if (cloud) {
         if (!/^g-p-[0-9a-f]{32}$/i.test(projectId)) throw problem('badCloudID');
         const result = await host.openLink({ url: 'https://chatgpt.com/g/' + projectId + '/project' });

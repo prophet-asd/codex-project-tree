@@ -23,6 +23,107 @@ const runner = fileURLToPath(
 );
 
 test(
+  'the sidebar Retry button opens a fresh SDK connection after a failed handshake',
+  {
+    skip: !chromium && 'Install Playwright with Chromium or Edge for layout tests',
+    timeout: 30000,
+  },
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), 'project-tree-ui-'));
+    const env = { ...process.env, PROJECT_TREE_HOME: home };
+    const server = fileURLToPath(new URL('../plugins/project-tree/server/main.mjs', import.meta.url));
+    const options = { env, encoding: 'utf8', windowsHide: true, timeout: 7000 };
+    let browser;
+    try {
+      const file = join(home, 'seed.json');
+      writeFileSync(
+        file,
+        JSON.stringify([
+          {
+            projectKind: 'local',
+            projectId: randomUUID(),
+            label: 'Atlas',
+            path: home,
+            folder: 'Studio',
+          },
+        ])
+      );
+      execFileSync(process.execPath, [runner, 'sync', file], options);
+      const input =
+        [
+          ['resources/read', { uri: 'ui://project-tree/home-v1-5-0.html' }],
+          ['tools/call', { name: 'open_project_tree', arguments: {} }],
+        ]
+          .map(([method, params], i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1, method, params }))
+          .join('\n') + '\n';
+      const [pageResult, initial] = execFileSync(process.execPath, [server], {
+        ...options,
+        input,
+        maxBuffer: 2 * 1024 * 1024,
+      })
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line).result);
+      const channel =
+        process.env.PROJECT_TREE_BROWSER || (process.platform === 'win32' ? 'msedge' : undefined);
+      browser = await chromium.launch({ headless: true, channel });
+      const page = await browser.newPage({ locale: 'zh-CN' });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      page.setDefaultTimeout(6000);
+      await page.setContent(
+        '<iframe sandbox="allow-scripts allow-forms" width="1024" height="700"></iframe>'
+      );
+      await page.evaluate(
+        ({ html, initial }) => {
+          const frame = document.querySelector('iframe');
+          const reply = (data) => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...data }, '*');
+          window.attempts = 0;
+          window.toolCalls = [];
+          addEventListener('message', (event) => {
+            const req = event.data;
+            if (event.source !== frame.contentWindow || req?.jsonrpc !== '2.0') return;
+            if (req.method === 'ui/initialize') {
+              if (++window.attempts === 1) {
+                reply({ id: req.id, error: { code: -32603, message: 'Temporary outage' } });
+              } else {
+                reply({
+                  id: req.id,
+                  result: {
+                    protocolVersion: req.params.protocolVersion,
+                    hostInfo: { name: 'test-host', version: '1' },
+                    hostCapabilities: { serverTools: {} },
+                    hostContext: { locale: 'zh-CN', displayMode: 'fullscreen', platform: 'desktop' },
+                  },
+                });
+              }
+            } else if (req.method === 'ui/notifications/initialized') {
+              reply({ method: 'ui/notifications/tool-result', params: initial });
+            } else if (req.method === 'tools/call') {
+              window.toolCalls.push(req.params.name);
+              reply({ id: req.id, result: initial });
+            }
+          });
+          frame.srcdoc = html;
+        },
+        { html: pageResult.contents[0].text, initial }
+      );
+      const app = page.frameLocator('iframe');
+      await app.locator('#warning [data-act=retry]').click();
+      await app.locator('.navleaf').first().waitFor();
+      assert.equal(await app.locator('.navleaf a').innerText(), 'Atlas');
+      assert.equal(await app.locator('#warning').isVisible(), false);
+      assert.equal(await page.evaluate(() => window.attempts), 2);
+      assert((await page.evaluate(() => window.toolCalls)).every((name) => name === 'get_tree'));
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+);
+
+test(
   'project names have visible space and common actions work on narrow and wide screens',
   {
     skip: !chromium && 'Install Playwright with Chromium or Edge for layout tests',

@@ -348,7 +348,10 @@ export const messages = {
     '未能在浏览器中打开 ChatGPT 项目',
   ],
   downloadFailed: ['Backup not saved.', '未保存备份'],
-  hostFailed: ['Can’t connect to Codex. Reopen the plugin.', '无法连接到 Codex，请重新打开插件。'],
+  hostFailed: [
+    'Can’t connect to Codex. Select Retry. If this continues, reopen Project Tree from the sidebar.',
+    '暂时连不上 Codex。请点「重试」，若仍未恢复，请从左栏重新打开项目树。',
+  ],
   invalidBackup: ['The backup is invalid.', '备份文件内容有误。'],
   ready: ['Ready', '已就绪'],
 };

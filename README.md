@@ -73,6 +73,8 @@ Dragging or refreshing changes the local tree only. To restore the previous side
 - **Backups & help → Export JSON backup** saves folders, aliases, stars and project links. Restoring a backup sends projects missing from it to **Unfiled**. Use **Undo** to reverse a restore.
 - If the list is empty, ask Codex to refresh it in a local chat. If the desktop tools are unavailable, **New project → Existing folder** can still link a local directory. If a sidebar entry is missing, restart Codex or ask **“Open Project Tree in my browser.”**
 
+- If the sidebar page stays blank or displays **Unknown resource** after an update, close the old view and open **Project Tree** from the sidebar. If a connection warning appears, select **Retry**. An older Codex session may still need a full quit and relaunch after other work finishes. The local browser launcher uses the same data in the meantime. Keep your data directory intact.
+
 ## Update or remove
 
 For the GitHub installation, run the following commands and restart Codex. For a local installation, replace the extracted program files and run the second command.

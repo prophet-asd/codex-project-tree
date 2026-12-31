@@ -90,7 +90,7 @@ function isolated(t) {
     writeFileSync(json, JSON.stringify(data));
     return json;
   };
-  const rpc = (...messages) => {
+  const rawRpc = (...messages) => {
     const input =
       messages
         .map(([method, params = {}], i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1, method, params }))
@@ -98,13 +98,14 @@ function isolated(t) {
     const lines = execFileSync(process.execPath, [join(plugin, 'server/main.mjs')], { ...opts, input })
       .trim()
       .split('\n');
-    return lines.map((line) => {
-      const reply = JSON.parse(line);
+    return lines.map((line) => JSON.parse(line));
+  };
+  const rpc = (...messages) =>
+    rawRpc(...messages).map((reply) => {
       assert.equal(reply.error, undefined);
       return reply.result;
     });
-  };
-  return { run, file, rpc, home, opts };
+  return { run, file, rpc, rawRpc, home, opts };
 }
 const call = (name, args = {}) => ['tools/call', { name, arguments: args }];
 
@@ -229,7 +230,7 @@ test(
       accessSync(file, constants.X_OK);
       assert.match(execFileSync(file, ['--check'], { ...opts, env }), /Project Tree is ready/);
     }
-    const mcp = JSON.parse(source('mcp.json')).mcpServers['project-tree'];
+    const mcp = JSON.parse(source('mcp.json')).mcpServers['project-tree-ui'];
     const executable = resolve(installed, mcp.command);
     accessSync(executable, constants.X_OK);
     const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n';
@@ -515,6 +516,41 @@ test('sidebar width and project visibility survive old view clients and reject b
     railWidth: 333,
     language: 'zh',
   });
+});
+
+test('sidebar updates keep one stable resource and serve cached addresses from earlier releases', (t) => {
+  const { rpc, rawRpc } = isolated(t);
+  const [discovery, list, advertised] = rpc(['server/discover'], ['tools/list'], ['resources/list']);
+  const server = discovery.serverInfo.name;
+  assert.equal(server, 'project-tree-ui');
+  assert.deepEqual(Object.keys(JSON.parse(source('mcp.json')).mcpServers), [server]);
+  const tool = list.tools.find((e) => e.name === 'open_project_tree');
+  const current = 'ui://project-tree/home.html';
+  assert.equal(tool._meta.ui.resourceUri, current);
+  assert.deepEqual(
+    advertised.resources.map((r) => r.uri),
+    [current]
+  );
+  const read = (uri) => ['resources/read', { uri }];
+  const [page] = rpc(read(current));
+  for (const version of ['1-1-1', '1-2-0', '1-3-0', '1-4-0', '1-5-0']) {
+    const cached = 'ui://project-tree/home-v' + version + '.html';
+    const [legacy] = rpc(read(cached));
+    assert.deepEqual(legacy.contents[0], { ...page.contents[0], uri: cached });
+  }
+  const invalid = [
+    null,
+    [current],
+    'file:///home.html',
+    'ui://elsewhere/home.html',
+    'ui://project-tree/../home.html',
+    current + '?version=1',
+    current + '#x',
+    'ui://project-tree/home-v1-5-0.html/other',
+  ];
+  const responses = rawRpc(...invalid.map(read), ['ping']);
+  assert.deepEqual(responses.pop().result, {});
+  for (const response of responses) assert.equal(response.error?.code, -32002);
 });
 
 test('the sidebar app embeds all scripts offline and returns project data only to the app', (t) => {
