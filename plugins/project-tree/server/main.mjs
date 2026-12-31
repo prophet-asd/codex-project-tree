@@ -30,7 +30,7 @@ const locale = languageOf(
 );
 const label = (en, zh) => (locale === 'zh' ? zh : en);
 const serverInfo = {
-  name: 'project-tree-ui',
+  name: 'project-tree',
   version,
   title: label('Project Tree', '项目树'),
   icons,

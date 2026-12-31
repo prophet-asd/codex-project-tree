@@ -230,7 +230,7 @@ test(
       accessSync(file, constants.X_OK);
       assert.match(execFileSync(file, ['--check'], { ...opts, env }), /Project Tree is ready/);
     }
-    const mcp = JSON.parse(source('mcp.json')).mcpServers['project-tree-ui'];
+    const mcp = JSON.parse(source('mcp.json')).mcpServers['project-tree'];
     const executable = resolve(installed, mcp.command);
     accessSync(executable, constants.X_OK);
     const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n';
@@ -522,7 +522,7 @@ test('sidebar updates keep one stable resource and serve cached addresses from e
   const { rpc, rawRpc } = isolated(t);
   const [discovery, list, advertised] = rpc(['server/discover'], ['tools/list'], ['resources/list']);
   const server = discovery.serverInfo.name;
-  assert.equal(server, 'project-tree-ui');
+  assert.equal(server, 'project-tree');
   assert.deepEqual(Object.keys(JSON.parse(source('mcp.json')).mcpServers), [server]);
   const tool = list.tools.find((e) => e.name === 'open_project_tree');
   const current = 'ui://project-tree/home.html';
