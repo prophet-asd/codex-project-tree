@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "project-tree",
   "license": "MIT",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Organize Codex and ChatGPT projects in nested virtual folders on macOS and Windows. 在 macOS 和 Windows 上用多级虚拟文件夹整理 Codex 和 ChatGPT 项目。",
   "extensions": {
     "com.openai": {
