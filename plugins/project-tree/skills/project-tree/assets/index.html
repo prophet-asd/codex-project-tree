@@ -16,8 +16,11 @@
     <span data-text="app">Project Tree</span><button class="icon mobile end" data-act="rail" data-title="hideNav" title="Close navigation" data-i="close"></button>
   </div>
   <div id="quick"></div>
-  <div class="subhead"><span data-text="folders">Folders</span><button class="icon end" data-act="fold" data-title="collapseAll" title="Collapse all" id="fold"></button><button class="icon" data-act="create" data-id="" data-title="newTop" title="New top-level folder" data-i="plus"></button></div>
-  <nav id="folders" data-aria="folders" aria-label="Folders"></nav>
+  <div class="subhead"><span data-text="folders">Folders</span>
+    <button class="icon end" data-act="leaves" id="leaves" title="Show project names" aria-pressed="true"></button>
+    <button class="icon" data-act="fold" data-title="collapseAll" title="Collapse all" id="fold"></button><button class="icon" data-act="create" data-id="" data-title="newTop" title="New top-level folder" data-i="plus"></button></div>
+  <nav id="folders" data-aria="navigation" aria-label="Project navigation"></nav>
+  <div id="resizeRail" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="rail" data-aria="resizeRail" data-title="resizeHint"></div>
   <div class="foot">
     <button class="rowbtn" data-act="tools"><span data-i="box"></span><span data-text="help">Backups &amp; help</span></button>
     <label class="language">
@@ -34,7 +37,7 @@
 </aside>
 <main>
   <header>
-    <button class="icon mobile" data-act="rail" data-title="showNav" title="Show folders" data-i="menu"></button>
+    <button class="btn mobile show-tree" data-act="rail" data-title="showNav" title="Show folders"><span data-i="menu"></span><span data-text="treeLabel">Tree</span></button>
     <label class="search"><span data-i="search"></span><input type="search" autocomplete="off" data-placeholder="search" placeholder="Search projects, paths or folders" data-aria="search" aria-label="Search projects, paths or folders" id="query"><kbd>Ctrl K</kbd></label>
     <div class="tools">
       <button class="icon" data-act="undo" id="undo" data-title="undoKey" title="Undo (Ctrl+Z)" data-i="undo" disabled></button>

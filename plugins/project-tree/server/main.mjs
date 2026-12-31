@@ -133,12 +133,17 @@ const tools = [
   helper(
     'set_tree_view',
     label('Save view', '保存视图'),
-    label('Save the language, sort order and collapsed folders.', '记住折叠状态和排序。'),
+    label(
+      'Save the language, order and folder panel settings.',
+      '记住语言、排序和左侧项目树的显示设置。'
+    ),
     object(
       {
         language: { enum: ['auto', 'en', 'zh'], type: 'string' },
         sort: { enum: ['original', 'folder', 'alpha'], type: 'string' },
         collapsed: { type: 'array', items: string },
+        showProjects: { type: 'boolean' },
+        railWidth: { type: 'integer', minimum: 0, maximum: 520 },
       },
       ['sort', 'collapsed']
     ),

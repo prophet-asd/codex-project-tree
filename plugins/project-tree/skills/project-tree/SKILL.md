@@ -1,6 +1,6 @@
 ---
 name: project-tree
-description: Organize Codex and ChatGPT projects in nested virtual folders on macOS and Windows. Open or refresh Project Tree, create subfolders, move projects, or sync top-level groups to the Codex sidebar on request. Supports “Open Project Tree”, “Refresh Project Tree”, “Sync Project Tree to the sidebar”, “打开项目树”, “刷新项目树” and “把项目树同步到左栏”. For project organization only. 在 macOS 和 Windows 上用多级虚拟文件夹整理项目，按需同步到 Codex 左栏。
+description: Organize Codex and ChatGPT projects in nested virtual folders on macOS and Windows. Open or refresh Project Tree, create subfolders, move projects, or sync folder paths or top-level groups to the Codex sidebar on request. Supports “Open Project Tree”, “Refresh Project Tree”, “Sync Project Tree to the sidebar”, “打开项目树”, “刷新项目树” and “把项目树同步到左栏”. For project organization only. 在 macOS 和 Windows 上用多级虚拟文件夹整理项目，按需同步到 Codex 左栏。
 ---
 
 # Project Tree · 项目树
@@ -23,6 +23,7 @@ Write the minimal array to a private temporary UTF-8 JSON file. Run `node $tree 
 
 ## Organize · 整理
 
+- Expand a folder in the plugin to see its projects. Click a name to open it, drag it onto another folder to move it, or use the row menu. Drag the divider to resize the panel. The monitor icon toggles project names.
 - For interactive use, **New folder** / **新建文件夹** creates a virtual group. **Move** / **移动** moves an item when the user chooses a destination. **Move projects here** / **移入项目** searches names, paths and groups and keeps selections across filters.
 - In **New project** / **新建项目**, the blank option creates an empty directory on disk. The existing folder option adds a shortcut. Undo removes the shortcut and leaves all files on disk. Once Codex recognizes the same path, refresh to merge the shortcut while preserving the group.
 - Use `node $tree list` to resolve folder and project IDs. Ask which item the user means if names repeat and context is insufficient.
@@ -34,10 +35,11 @@ Write the minimal array to a private temporary UTF-8 JSON file. Run `node $tree 
 
 Do this only when the user asks to sync, organize, or restore native sidebar sections. Opening, refreshing, moving items inside the tree, or renaming a virtual folder does not authorize a sidebar change.
 
-1. Read `node $tree sidebar`. It groups all descendants under their top-level folders. Manual shortcuts remain in the tree.
-2. Read sections and sidebarPreferences with `list_threads` in recent mode and project IDs with `list_projects`. Save the current section IDs, item keys, names, order and preferences to a new timestamped local backup under ProjectTreeData. Exclude chat content.
-3. Match visible entries by the exact project ID in `codex:project:` or `chatgpt:project:`. Reuse matching custom sections. Create only missing, nonempty top-level groups with `create_sidebar_section`. Use `move_project_to_sidebar_section` for entries that need moving. Skip correct entries, ambiguous section names and invisible counterparts. Report those you could not match. Preserve pins, unrelated sections, chats and existing order. Leave unfiled items alone unless asked to change them. Never unlink, delete or merge projects.
-4. Re-read projects and sections. Verify memberships and pins. Report native and tree counts separately. For a requested restore, use the chosen backup to restore memberships of existing projects. Use null sectionId for the built-in Projects section and preserve new items.
+1. Read sections and sidebarPreferences with `list_threads` in recent mode and project IDs with `list_projects`. Save section IDs, item keys, names, order and preferences to a new timestamped local backup under ProjectTreeData. Exclude chat content.
+2. For “subgroups under each main group” or “大类在上，子类在下”, run `node $tree sidebar --branches $snapshot`. Use the backup from step 1 as the snapshot. It must contain a sections array with sectionId and itemKeys. In this layout, each main group comes first and child sections follow it with branch marks. Keep the parent heading even when all its projects are in children. The marks express order visually. The plugin itself supports hierarchical folding.
+3. For full paths like “Studio / Design” run `node $tree sidebar --paths $snapshot`. For top-level grouping run `node $tree sidebar --top $snapshot`. When no layout is specified, keep the current one. Prefer branch mode for existing sections starting with ├─ or └─, path mode for existing full folder names, otherwise top-level mode.
+4. Match each visible project by exact ID. Preserve pins, unrelated sections, unfiled items and chats. Skip hidden counterparts and manual shortcuts. Match child sections within the correct parent, using path and IDs to resolve names. Skip ambiguous matches. Reuse a section when its branch mark changes. Create missing populated sections and their branch headings. Use `move_project_to_sidebar_section` only for entries that need moving and `reorder_sidebar_sections` to place each child after its parent in plan order. Never unlink, delete or merge projects.
+5. Re-read projects and sections. Verify memberships, order and pins. Report native and tree counts separately, including anything that could not be matched. For a requested restore, use the chosen backup to restore memberships of existing projects. Use null sectionId for the built-in Projects section and preserve new items.
 
 ## Bilingual examples · 双语示例
 
@@ -47,4 +49,6 @@ Do this only when the user asks to sync, organize, or restore native sidebar sec
 | Refresh Project Tree | 刷新项目树 |
 | Create Design / Icons / Drafts | 创建「设计 / 图标 / 草稿」三级文件夹 |
 | Sync Project Tree to the sidebar | 把项目树同步到左栏 |
+| Sync by full folder path | 按大类 / 子类同步到左栏 |
+| Show subgroups under each main group | 按大类在上、子类在下同步左栏 |
 | Open Project Tree in my browser | 用浏览器打开项目树 |

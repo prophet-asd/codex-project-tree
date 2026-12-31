@@ -2,20 +2,20 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "project-tree",
   "license": "MIT",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Organize Codex and ChatGPT projects in nested virtual folders on macOS and Windows. 在 macOS 和 Windows 上用多级虚拟文件夹整理 Codex 和 ChatGPT 项目。",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Project Tree · 项目树",
         "shortDescription": "Nested folders for projects",
-        "longDescription": "Group local Codex projects and ChatGPT projects in a single tree. Create a local project by name, browse for an existing folder, or move several projects into a new group in one step. Search by name or path and resume a saved chat. Ask Codex to sync top-level groups to the native sidebar. The full hierarchy stays in Project Tree. Available for macOS and Windows in English and Simplified Chinese.",
+        "longDescription": "Group local Codex projects and ChatGPT projects in a single tree. Create a local project by name, browse for an existing folder, or move several projects into a new group in one step. Search by name or path and resume a saved chat. Expand folders to open projects directly from the tree. Ask Codex to sync top-level groups or full folder paths to the native sidebar. Available for macOS and Windows in English and Simplified Chinese.",
         "composerIcon": "./assets/folder.png",
         "logo": "./assets/folder.png",
         "category": "Productivity",
         "brandColor": "#167965",
         "capabilities": ["Read", "Write"],
-        "defaultPrompt": ["Open Project Tree", "Refresh Project Tree", "把项目树的顶层分类同步到左栏"],
+        "defaultPrompt": ["Open Project Tree", "Refresh Project Tree", "按大类在上、子类在下同步左栏"],
         "developerName": "prophet-asd",
         "websiteURL": "https://github.com/prophet-asd/codex-project-tree",
         "supportURL": "https://github.com/prophet-asd/codex-project-tree/issues"
@@ -24,7 +24,7 @@
         "translations": {
           "zh-CN": {
             "subtitle": "用多级文件夹整理项目",
-            "description": "在 macOS 和 Windows 上集中整理 Codex 本地项目和 ChatGPT 项目。输入名称新建本地项目，选择已有目录，或将多个项目一步移入新文件夹。可按名称或路径搜索，继续上次记录的对话。按需将顶层分组同步到原生左栏，深层目录保留在项目树里。支持简体中文和英文。"
+            "description": "在 macOS 和 Windows 上集中整理 Codex 本地项目和 ChatGPT 项目。输入名称新建本地项目，选择已有目录，或将多个项目一步移入新文件夹。可按名称或路径搜索，继续上次记录的对话。在左侧展开文件夹即可打开项目。可按顶层分类或完整路径同步原生左栏分区。支持简体中文和英文。"
           }
         }
       }

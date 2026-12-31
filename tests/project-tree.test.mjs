@@ -446,6 +446,77 @@ test('sidebar planning groups deep descendants, leaves unfiled items and omits s
   assert.equal(run('sidebar').groups.length, 2);
 });
 
+test('child sections follow their parent and the plan skips invisible and pinned projects', (t) => {
+  const { file, run } = isolated(t);
+  const seed = sample();
+  const [icons, notes, loose] = seed;
+  const hidden = { ...icons, projectId: randomUUID(), folder: 'Hidden/Child' };
+  const pinned = {
+    ...notes,
+    projectId: 'g-p-' + randomUUID().replaceAll('-', ''),
+    folder: 'Pinned folder',
+  };
+  run('sync', file([...seed, hidden, pinned]));
+  const snapshot = file({
+    sections: [
+      { sectionId: 'pinned', itemKeys: ['chatgpt:project:' + pinned.projectId] },
+      {
+        sectionId: 'work',
+        itemKeys: ['codex:project:' + icons.projectId, 'chatgpt:project:' + notes.projectId],
+      },
+      { sectionId: 'threads', itemKeys: ['codex:project:' + loose.projectId] },
+    ],
+  });
+  const before = run('list');
+  const grouped = run('sidebar', '--branches', snapshot);
+  assert.deepEqual(
+    grouped.groups.map((g) => g.name),
+    ['Studio', '├─ Product', '│ └─ Icons', '└─ Notes']
+  );
+  assert.deepEqual(
+    grouped.groups.map((g) => g.projects.length),
+    [0, 0, 1, 1]
+  );
+  assert.equal(grouped.groups[2].parent, grouped.groups[1].id);
+  assert.equal(grouped.groups[3].parent, grouped.groups[0].id);
+  assert.equal(grouped.groups[2].path, 'Studio / Product / Icons');
+  assert.equal(grouped.groups[2].projects[0].projectId, icons.projectId);
+  assert.equal(grouped.groups[3].projects[0].projectId, notes.projectId);
+  assert.deepEqual(
+    grouped.unfiled.map((p) => p.projectId),
+    [loose.projectId]
+  );
+  assert.deepEqual(
+    run('sidebar', '--paths', snapshot).groups.map((g) => g.name),
+    ['Studio / Product / Icons', 'Studio / Notes']
+  );
+  assert.equal(
+    run('sidebar', '--top', snapshot).groups.find((g) => g.name === 'Studio').projects.length,
+    2
+  );
+  assert.deepEqual(run('list'), before);
+});
+
+test('sidebar width and project visibility survive old view clients and reject bad settings', (t) => {
+  const { rpc } = isolated(t);
+  const view = { sort: 'alpha', collapsed: [] };
+  const [first, legacy, tooWide, invalid, reopened] = rpc(
+    call('set_tree_view', { ...view, showProjects: false, railWidth: 333 }),
+    call('set_tree_view', { ...view, language: 'zh' }),
+    call('set_tree_view', { ...view, railWidth: 900 }),
+    call('set_tree_view', { ...view, showProjects: 'no' }),
+    call('open_project_tree')
+  );
+  assert(!first.isError && !legacy.isError);
+  assert(tooWide.isError && invalid.isError);
+  assert.deepEqual(reopened._meta.projectTree.view, {
+    ...view,
+    showProjects: false,
+    railWidth: 333,
+    language: 'zh',
+  });
+});
+
 test('the sidebar app embeds all scripts offline and returns project data only to the app', (t) => {
   const { rpc, run, file } = isolated(t);
   const seed = sample();

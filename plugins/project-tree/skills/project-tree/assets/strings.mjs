@@ -3,6 +3,13 @@ export const messages = {
   searchShort: ['Search projects', '搜索项目'],
   searchTiny: ['Search', '搜索'],
   app: ['Project Tree', '项目树'],
+  treeLabel: ['Tree', '项目树'],
+  resizeRail: ['Folder panel width', '左侧目录宽度'],
+  resizeHint: ['Drag to resize, double-click to reset', '拖动调整左栏宽度，双击恢复默认'],
+  showProjects: ['Show projects under folders', '展开显示各文件夹中的项目'],
+  hideProjects: ['Show folders only', '只显示文件夹'],
+  jumpToProject: ['Open {name}', '打开「{name}」'],
+  unfiledProjects: ['Unfiled projects', '未分类项目'],
   navigation: ['Project navigation', '项目导航'],
   hideNav: ['Close navigation', '收起导航'],
   folders: ['Folders', '文件夹'],
@@ -131,8 +138,8 @@ export const messages = {
   ],
   openGuideTitle: ['Open a project', '进入项目'],
   openGuide: [
-    'Resume opens the chat recorded at the last refresh. New chat starts in the local directory. Use ⋯ to choose another directory or copy its path. ChatGPT projects open in your signed-in browser.',
-    '「继续」打开上次刷新时记录的对话。「新对话」使用本地目录。用 ⋯ 查看更多目录，或复制路径。ChatGPT 项目需要浏览器登录。',
+    'Expand a folder on the left and click a project name. Local projects resume the saved chat or start a new one. ChatGPT projects open in your browser. Drag the divider to resize the tree and double-click to reset it.',
+    '展开左侧文件夹，点项目名就能继续已记录的对话或新建对话。云端项目会在浏览器打开。拖动分隔线调整宽度，双击可恢复。',
   ],
   refreshTitle: ['Refresh the project list', '刷新项目'],
   refreshGuide: [
@@ -141,8 +148,8 @@ export const messages = {
   ],
   syncTitle: ['Sync the sidebar', '同步左栏'],
   syncGuide: [
-    'Ask Codex to “Sync Project Tree to the sidebar” to group native sidebar projects by top-level folder. Dragging only changes this tree. Nested folders stay here.',
-    '在 Codex 中说「把项目树同步到左栏」，可按顶层文件夹整理原生分区。日常拖动只改项目树，子文件夹保留在这里。',
+    'Ask Codex to “Show subgroups under each main group in the sidebar”. Native sections use branch marks. Only this tree expands and collapses as a hierarchy. Ask to sync again after moving projects.',
+    '在 Codex 里说「按大类在上、子类在下同步左栏」。原生分区用分支线标出子类，项目树里可逐层折叠。移动后需要再次同步。',
   ],
   localTitle: ['Local storage', '保存在本机'],
   localGuide: [

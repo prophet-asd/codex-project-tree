@@ -6,7 +6,7 @@ Keep local Codex projects and ChatGPT projects in one tree. Create `Design/Inter
 
 ![Project Tree in English with four top-level groups, nested folders, and fictional local and ChatGPT projects](docs/preview-en.png)
 
-An independent community plugin for **Codex Desktop on macOS and Windows**. The full folder tree opens in the plugin view. The native sidebar shows top-level sections after you request a sync.
+An independent community plugin for **Codex Desktop on macOS and Windows**. The plugin shows projects in an expandable folder tree. On request, Codex can also organize its own sidebar into sections by group or folder path.
 
 ## Install
 
@@ -41,6 +41,8 @@ On macOS, run `./Open\ Project\ Tree.command --check` from this folder to check 
 
 | Task | How |
 | --- | --- |
+| Browse the tree | Expand folders in the left panel to see their projects. Click a project name to open it or drag it into a different folder. The monitor icon toggles project names. |
+| Resize the tree | Drag the divider or focus it and use the arrow keys. Double-click or press Enter to reset. On a small screen use **Tree** in the toolbar. |
 | Create folders | Click **New folder**, type a name and press Enter. Click **+** on a folder to make a subfolder. Enter `Studio/Design/Icons` to create three levels at once. |
 | Move a project | Click **Move** on its row, then search for and select the destination. You can also drag a project or a whole folder into the tree. |
 | Sort several projects | Select projects and click **New folder & move**. One undo restores the previous grouping. Or open the destination and click **Move projects here**. Search by name, folder or path. Selections survive changes to the search. |
@@ -57,7 +59,9 @@ On macOS, run `./Open\ Project\ Tree.command --check` from this folder to check 
 
 **“Refresh Project Tree”** imports the current catalog using Codex desktop tools. New projects start in **Unfiled**. Existing groups, stars and aliases survive a refresh. Local and ChatGPT projects with the same name stay separate. New and manually linked directories start as shortcuts. When Codex recognizes the same path as a local project, refresh to merge the entries and keep the existing group.
 
-**“Sync Project Tree to the sidebar”** asks Codex to create or reuse matching top-level sections and move visible projects by ID. It saves a local snapshot of the previous arrangement first. Nested groups stay in the plugin. Manual shortcuts are skipped. A project hidden by the native sidebar remains available in Project Tree.
+**“Show subgroups under each main group in the sidebar”** places sections in tree order. For example, **Studio** comes first, followed by **├─ Design** and **└─ Research**. Branch marks show how separate native sections relate. Expand and collapse a whole group in the plugin.
+
+You can also ask for full paths like **Studio / Design**, or for top-level sections only. **“Sync Project Tree to the sidebar”** preserves your existing layout on later syncs. Codex saves a local copy of the previous arrangement first. It leaves pins and unfiled items in place. Shortcuts and projects without a separate native entry stay in the plugin.
 
 Dragging or refreshing changes the local tree only. To restore the previous sidebar arrangement, ask Codex to restore it from the saved sidebar snapshot. **Undo** inside the plugin is for the local tree.
 

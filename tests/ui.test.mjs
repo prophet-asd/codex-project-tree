@@ -80,6 +80,56 @@ test(
       const click = (s) => $(s).first().click();
       const closed = () => $('dialog').waitFor({ state: 'hidden' });
       await page.goto(origin + '/#' + token);
+      await $('.navleaf').first().waitFor();
+      assert.equal(await $('.navleaf').count(), 4);
+      const leaf = $('.navleaf a').first();
+      assert.equal(await leaf.innerText(), 'Atlas');
+      assert.equal(
+        await leaf.getAttribute('href'),
+        'codex://new?path=' + encodeURIComponent(seed[0].path)
+      );
+      await $('.tree').filter({ hasText: 'Icons' }).locator('.arrow').click();
+      assert.equal(await $('.navleaf').count(), 3);
+      await $('#query').fill('Atlas');
+      assert.equal(await $('.navleaf').count(), 2);
+      await $('#query').fill('');
+      assert.equal(await $('.navleaf').count(), 3);
+      await click('#fold');
+      assert.equal(await $('.navleaf').count(), 4);
+      await click('#leaves');
+      assert.equal(await $('.navleaf').count(), 0);
+      await click('#leaves');
+      const initialWidth = await $('#rail').evaluate((el) => el.offsetWidth);
+      const saved = page.waitForResponse(
+        (r) => r.url().endsWith('/view') && r.request().postDataJSON().action.railWidth > 0
+      );
+      await $('#resizeRail').press('ArrowRight');
+      assert((await saved).ok());
+      await page.reload();
+      await $('.navleaf').first().waitFor();
+      assert.equal(await $('#rail').evaluate((el) => el.offsetWidth), initialWidth + 16);
+      await $('#resizeRail').press('Enter');
+      assert.equal(await $('#rail').evaluate((el) => el.offsetWidth), initialWidth);
+      const moved = page.waitForResponse((r) => r.url().endsWith('/change'));
+      await leaf.dragTo($('.tree').filter({ hasText: 'Research' }));
+      assert((await moved).ok());
+      await $('.entry .place').first().filter({ hasText: 'Research' }).waitFor();
+      await click('#undo');
+      await $('.entry .place').first().filter({ hasText: 'Icons' }).waitFor();
+      for (const width of [1280, 800, 700, 375, 320]) {
+        await page.setViewportSize({ width, height: 740 });
+        if (width < 700) await click('header [data-act=rail]');
+        assert(await $('#rail').isVisible());
+        assert(
+          await $('.navleaf a span').evaluateAll(
+            (labels) =>
+              labels.length === 4 &&
+              labels.every((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)
+          )
+        );
+        if (width < 700) await click('.brand [data-act=rail]');
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
       await click('.cardlink');
       await click('.bring');
       for (const width of [1320, 680, 375, 320]) {

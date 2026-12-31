@@ -59,13 +59,21 @@ function summary(d) {
     projectHome,
   };
 }
-function rememberView({ sort, collapsed, language }) {
-  if (language === undefined) {
-    try {
-      language = read(preferences).language;
-    } catch {}
-    if (!['auto', 'en', 'zh'].includes(language)) language = 'auto';
-  }
+function rememberView({ sort, collapsed, language, showProjects, railWidth }) {
+  let previous = {};
+  try {
+    previous = read(preferences);
+  } catch {}
+  if (language === undefined)
+    language = ['auto', 'en', 'zh'].includes(previous.language) ? previous.language : 'auto';
+  if (showProjects === undefined) showProjects = previous.showProjects !== false;
+  if (railWidth === undefined) railWidth = Number.isInteger(previous.railWidth) ? previous.railWidth : 0;
+  if (
+    typeof showProjects !== 'boolean' ||
+    !Number.isInteger(railWidth) ||
+    (railWidth !== 0 && (railWidth < 216 || railWidth > 520))
+  )
+    throw problem('invalidView');
   if (!['auto', 'en', 'zh'].includes(language)) throw problem('invalidView');
   if (
     !['original', 'folder', 'alpha'].includes(sort) ||
@@ -74,23 +82,72 @@ function rememberView({ sort, collapsed, language }) {
     !collapsed.every((id) => typeof id === 'string' && /^f-[0-9a-f-]{36}$/.test(id))
   )
     throw problem('invalidView');
-  save(preferences, { sort, collapsed, language });
+  save(preferences, { sort, collapsed, language, showProjects, railWidth });
   return { ok: true };
 }
-function sidebarPlan() {
-  const { tree, rev } = load(),
-    all = new Map(tree.folders.map((f) => [f.id, f]));
-  const groups = tree.folders
-    .filter((f) => !f.parent)
-    .map(({ name, id }) => ({ name, id, projects: [] }));
-  const unfiled = [];
+// Compute a plan only. Native section edits go through the desktop tools.
+function sidebarPlan(mode = '--top', snapshot) {
+  if (!['--top', '--paths', '--branches'].includes(mode)) throw problem('badArgs');
+  const { tree, rev } = load();
+  const branch = mode === '--branches';
+  let visible;
+  if (snapshot !== undefined) {
+    if (
+      !Array.isArray(snapshot?.sections) ||
+      !snapshot.sections.every((s) => s && typeof s.sectionId === 'string' && Array.isArray(s.itemKeys))
+    )
+      throw problem('badArgs');
+    visible = new Set(
+      snapshot.sections.filter((s) => s.sectionId !== 'pinned').flatMap((s) => s.itemKeys)
+    );
+  }
+  const byId = new Map(tree.folders.map((f) => [f.id, f]));
+  const active = new Set(),
+    direct = new Map(),
+    children = new Map();
+  const groups = [],
+    unfiled = [];
   for (const p of tree.projects) {
     if (p.kind === 'link') continue;
-    let folder = all.get(p.parent);
-    while (folder?.parent) folder = all.get(folder.parent);
+    const key = (p.kind === 'chatgpt' ? 'chatgpt:' : 'codex:') + 'project:' + p.id;
+    if (visible && !visible.has(key)) continue;
     const item = { projectId: p.id, label: p.name, kind: p.kind };
-    if (!folder) unfiled.push(item);
-    else groups.find((g) => g.id === folder.id).projects.push(item);
+    let folder = byId.get(p.parent);
+    if (!folder) {
+      unfiled.push(item);
+      continue;
+    }
+    const leaf = folder;
+    while (folder.parent) {
+      active.add(folder.id);
+      folder = byId.get(folder.parent);
+    }
+    active.add(folder.id);
+    const id = mode === '--top' ? folder.id : leaf.id;
+    if (!direct.has(id)) direct.set(id, []);
+    direct.get(id).push(item);
+  }
+  for (const f of tree.folders) {
+    if (mode === '--top' && f.parent) continue;
+    if ((mode !== '--top' || visible) && !active.has(f.id)) continue;
+    if (!children.has(f.parent)) children.set(f.parent, []);
+    children.get(f.parent).push(f);
+  }
+  const pending = [];
+  function append(parent, path, indent) {
+    const kids = children.get(parent) || [];
+    for (let i = kids.length - 1; i >= 0; i--)
+      pending.push({ f: kids[i], path, indent, last: i === kids.length - 1 });
+  }
+  append('', '', '');
+  while (pending.length) {
+    const { f, path, indent, last } = pending.pop();
+    const full = path ? path + ' / ' + f.name : f.name;
+    const name = branch && path ? indent + (last ? '└─ ' : '├─ ') + f.name : full;
+    const projects = direct.get(f.id) || [];
+    if (mode !== '--paths' || projects.length)
+      groups.push({ id: f.id, name, projects, ...(branch ? { path: full, parent: f.parent } : {}) });
+    append(f.id, full, path ? indent + (last ? '　' : '│ ') : '');
   }
   return { rev, groups, unfiled };
 }
@@ -296,7 +353,7 @@ if (
 )
   try {
     if (cmd === 'serve') start();
-    else if (cmd === 'sidebar') out(sidebarPlan());
+    else if (cmd === 'sidebar') out(sidebarPlan(arg, rest[0] ? read(rest[0]) : undefined));
     else if (cmd === 'native') {
       const { openTree } = await import('../../../server/launch.mjs');
       await openTree();
@@ -363,7 +420,7 @@ if (
       out({ rev, focus });
     } else
       throw new Error(
-        'Usage: tree.mjs native | panel | open | list | sidebar | sync FILE | mkdir PATH | move PATH ID... | apply FILE | undo | redo'
+        'Usage: tree.mjs native | panel | open | list | sidebar [--top|--paths|--branches] [SNAPSHOT] | sync FILE | mkdir PATH | move PATH ID... | apply FILE | undo | redo'
       );
   } catch (e) {
     console.error(e.message);

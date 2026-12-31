@@ -103,6 +103,9 @@ let data = null,
   visible = [],
   selected = new Set(),
   collapsed = new Set(),
+  showProjects = true,
+  railWidth = 0,
+  filteredFolds = new Set(),
   popupFor = null;
 const folders = () => data.tree.folders,
   projects = () => data.tree.projects;
@@ -173,7 +176,13 @@ function warn(msg) {
 }
 let prefQueue = Promise.resolve();
 function remember() {
-  const prefs = { sort, language: preference, collapsed: [...collapsed].filter((id) => folder(id)) };
+  const prefs = {
+    sort,
+    showProjects,
+    railWidth,
+    language: preference,
+    collapsed: [...collapsed].filter((id) => folder(id)),
+  };
   prefQueue = prefQueue.then(() => api('view', prefs)).catch(() => showMessage(t('viewFailed')));
 }
 async function refresh(force = false) {
@@ -192,6 +201,9 @@ async function refresh(force = false) {
       if (latest.view?.collapsed) {
         collapsed = new Set(latest.view.collapsed);
         sort = latest.view.sort || 'original';
+        showProjects = latest.view.showProjects !== false;
+        railWidth = latest.view.railWidth || 0;
+        sizeRail(railWidth);
       }
       if (['auto', 'en', 'zh'].includes(latest.view?.language)) preference = latest.view.language;
       localize();
@@ -228,6 +240,7 @@ async function change(action, msg) {
     }
     if (action.type === 'create') document.body.classList.remove('nav');
     render();
+    if (action.type === 'create' || action.type === 'move') revealInTree(data.focus);
     showMessage(
       before === data.rev ? t('unchanged') : msg,
       data.canUndo && action.type !== 'undo' && before !== data.rev
@@ -255,31 +268,116 @@ function navigate(id) {
   selected.clear();
   document.body.classList.remove('nav');
   const before = collapsed.size;
-  pathOf(view)
-    .slice(0, -1)
-    .forEach((f) => collapsed.delete(f.id));
+  pathOf(view).forEach((f) => collapsed.delete(f.id));
   if (before !== collapsed.size) remember();
   render();
+  revealInTree(view);
   $('#scroll').scrollTop = 0;
 }
-function rows() {
-  const out = [],
-    pending = child('')
-      .reverse()
-      .map((f) => [f, 0]);
-  while (pending.length) {
-    const [f, d] = pending.pop();
-    out.push({ f, d });
-    if (!collapsed.has(f.id)) for (const c of child(f.id).reverse()) pending.push([c, d + 1]);
+const railContainer = $('#folders');
+const rail = $('#rail');
+const railHandle = $('#resizeRail');
+function sizeRail(width) {
+  if (!width) rail.style.removeProperty('--preferred-width');
+  else
+    rail.style.setProperty('--preferred-width', Math.min(520, Math.max(216, Math.round(width))) + 'px');
+}
+function setRailWidth(width) {
+  railWidth = width ? Math.min(520, Math.max(216, Math.round(width))) : 0;
+  sizeRail(railWidth);
+  if (data) remember();
+}
+let resizeStart;
+railHandle.onpointerdown = (e) => {
+  if (e.button !== 0 || !e.isPrimary) return;
+  e.preventDefault();
+  resizeStart = { id: e.pointerId, x: e.clientX, width: rail.offsetWidth };
+  railHandle.setPointerCapture(e.pointerId);
+  document.body.classList.add('resizing');
+};
+railHandle.onpointermove = (e) => {
+  if (resizeStart?.id === e.pointerId) sizeRail(resizeStart.width + e.clientX - resizeStart.x);
+};
+railHandle.onlostpointercapture = () => {
+  if (!resizeStart) return;
+  document.body.classList.remove('resizing');
+  if (resizeStart.width !== rail.offsetWidth) setRailWidth(rail.offsetWidth);
+  resizeStart = null;
+};
+railHandle.ondblclick = () => setRailWidth(0);
+railHandle.onkeydown = (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
+  e.preventDefault();
+  const max = Number(railHandle.getAttribute('aria-valuemax'));
+  const width = {
+    Home: 216,
+    End: max,
+    Enter: 0,
+    ArrowLeft: rail.offsetWidth - 16,
+    ArrowRight: rail.offsetWidth + 16,
+  }[e.key];
+  setRailWidth(Math.min(width, max));
+};
+new ResizeObserver(() => {
+  railHandle.setAttribute('aria-valuemin', '216');
+  railHandle.setAttribute('aria-valuemax', Math.min(520, Math.floor(innerWidth * 0.42)));
+  railHandle.setAttribute('aria-valuenow', rail.offsetWidth);
+}).observe(rail);
+
+function revealInTree(id) {
+  if (id && rail.offsetWidth)
+    railContainer
+      .querySelector('[data-item="' + CSS.escape(id) + '"]')
+      ?.scrollIntoView({ block: 'nearest' });
+}
+function projectLeaf(p, depth) {
+  const source = p.kind === 'chatgpt' ? 'cloud' : p.kind === 'link' ? 'link' : 'monitor';
+  const name = projectName(p);
+  return `<div class="navleaf ${source}" data-item="${p.id}" data-drag="${p.id}" draggable="true" style="--depth:${Math.min(7, depth)}">
+    ${link(p, name, 'default', 0, 'leaf-link', source)}
+    ${p.star ? icon('star', 12, 'currentColor') : ''}
+    ${ib('pmenu', p.id, 'more', t('projectActions'))}</div>`;
+}
+function railContents() {
+  const byParent = new Map();
+  const tree = new Map();
+  const counts = new Map();
+  const include = (id) => {
+    while (id && !tree.has(id)) {
+      const f = folder(id);
+      tree.set(id, f);
+      id = f.parent;
+    }
+  };
+  const add = (key, value) => {
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key).push(value);
+  };
+  const items = q ? visible : projects();
+  for (const p of items) {
+    if (q) include(p.parent);
+    for (const f of pathOf(p.parent)) counts.set(f.id, (counts.get(f.id) || 0) + 1);
   }
-  return out;
+  if (q) for (const f of folders()) if (f.name.toLowerCase().includes(q)) include(f.id);
+  for (const f of folders()) if (!q || tree.has(f.id)) add(f.parent, f);
+  if (showProjects) for (const p of items) add(p.parent, p);
+  return { byParent, counts };
 }
 function sidebar() {
   const fold = $('#fold'),
-    isFolded = folders().some((f) => collapsed.has(f.id) && child(f.id).length);
+    leaves = $('#leaves');
+  const { byParent, counts } = railContents();
+  const folded = q ? filteredFolds : collapsed;
+  const parents = folders().filter((f) => byParent.has(f.id));
+  const isFolded = parents.some((f) => folded.has(f.id));
   fold.title = isFolded ? t('expandAll') : t('collapseAll');
+  fold.disabled = !parents.length;
   fold.setAttribute('aria-label', fold.title);
   fold.innerHTML = icon(isFolded ? 'unfold' : 'fold', 16);
+  leaves.title = showProjects ? t('hideProjects') : t('showProjects');
+  leaves.setAttribute('aria-label', leaves.title);
+  leaves.setAttribute('aria-pressed', String(showProjects));
+  leaves.innerHTML = icon('monitor', 16);
   $('#quick').innerHTML = [
     ['all', 'all', projects().length],
     ['stars', 'star', projects().filter((p) => p.star).length],
@@ -290,20 +388,36 @@ function sidebar() {
         `<button class="navrow ${!q && view === id ? 'active' : ''}" data-act="nav" data-id="${id}" ${id === 'stars' ? '' : 'data-drop=""'}>${icon(i, 18)}${names[id]}<span class="qty">${n}</span></button>`
     )
     .join('');
-  $('#folders').innerHTML =
-    rows()
-      .map(({ f, d }) => {
-        const id = f.id,
-          kids = child(id).length,
-          expanded = !collapsed.has(id);
-        return `<div draggable="true" class="navrow tree ${!q && view === id ? 'active' : ''}" data-drag="${id}" data-drop="${id}" data-item="${id}" style="margin-left:${17 * d}px">
-    ${kids ? `<button class="arrow" aria-expanded="${expanded}" data-act="toggle" data-id="${id}" title="${expanded ? t('collapse') : t('expand')}">${icon(expanded ? 'down' : 'right', 14)}</button>` : '<span style="width:21px"></span>'}
-    <button class="navgo" data-act="nav" data-id="${id}" title="${safe(trail(id))}">${folderIcon(f)}<span class="trunc">${safe(f.name)}</span></button>
-    <span class="qty">${inFolder(id).length}</span>
-    <button class="navtool" data-act="create" data-id="${id}" title="${t('newChild')}">${icon('plus', 15)}</button>
-    <button class="navtool" data-act="fmenu" data-id="${id}" title="${t('more')}">${icon('more', 15)}</button></div>`;
-      })
-      .join('') || `<div class="empty">${t('startFolder')}</div>`;
+  const html = [];
+  const stack = (byParent.get('') || [])
+    .slice()
+    .reverse()
+    .map((item) => [item, 0]);
+  let loose = false;
+  while (stack.length) {
+    const [item, depth] = stack.pop();
+    if (!item.id.startsWith('f-')) {
+      if (!depth && !loose) {
+        loose = true;
+        html.push(`<div class="unfiled">${t('unfiledProjects')}</div>`);
+      }
+      html.push(projectLeaf(item, depth));
+      continue;
+    }
+    const { id } = item;
+    const children = byParent.get(id) || [];
+    const expanded = !folded.has(id);
+    const title = trail(id);
+    html.push(`<div draggable="true" class="navrow tree ${depth ? 'subtree' : 'tree-root'} ${!q && view === id ? 'active' : ''}" data-drag="${id}" data-drop="${id}" data-item="${id}" style="--depth:${Math.min(7, depth)}">
+      ${children.length ? `<button class="arrow" aria-expanded="${expanded}" data-act="toggle" data-id="${id}" title="${expanded ? t('collapse') : t('expand')}" aria-label="${safe((expanded ? t('collapse') : t('expand')) + ' ' + title)}">${icon(expanded ? 'down' : 'right', 14)}</button>` : '<span class="no-arrow"></span>'}
+      <button class="navgo" data-act="nav" data-id="${id}" title="${safe(title)}">${folderIcon(item)}<span>${safe(item.name)}</span></button>
+      <span class="qty">${counts.get(id) || 0}</span>
+      <button class="navtool" data-act="create" data-id="${id}" title="${t('newChild')}">${icon('plus', 15)}</button>
+      <button class="navtool" data-act="fmenu" data-id="${id}" title="${t('more')}">${icon('more', 15)}</button></div>`);
+    if (expanded) for (let i = children.length - 1; i >= 0; i--) stack.push([children[i], depth + 1]);
+  }
+  railContainer.innerHTML =
+    html.join('') || `<div class="empty">${q ? t('noResults') : t('startFolder')}</div>`;
 }
 function card(f) {
   const k = child(f.id).length;
@@ -325,6 +439,12 @@ function link(p, label, mode = 'default', idx = 0, cls = 'open', symbol = 'go') 
       : p.thread && mode === 'default'
         ? t('resumeTitle')
         : t('newTitle', { path: p.roots[idx] });
+  if (cls === 'leaf-link') {
+    const info = [projectName(p), p.alias ? p.name : '', kind(p), ...p.roots, title]
+      .filter(Boolean)
+      .join('\n');
+    return `<a class="leaf-link" draggable="false" data-launch="${safe(p.id)}" data-mode="${p.thread ? 'continue' : 'new'}" data-index="0" title="${safe(info)}" aria-label="${safe(t('jumpToProject', { name: label }) + ' · ' + kind(p))}" rel="noreferrer noopener" ${p.kind === 'chatgpt' ? 'target="_blank"' : ''} href="${safe(projectLink(p))}">${icon(symbol, 15)}<span>${safe(label)}</span></a>`;
+  }
   return `<a class="${cls}" title="${safe(title)}" data-launch="${safe(p.id)}" data-mode="${p.thread && mode === 'default' ? 'continue' : 'new'}" data-index="${idx}" rel="noreferrer noopener" ${p.kind === 'chatgpt' ? 'target="_blank"' : ''} href="${safe(projectLink(p, mode, idx))}">${cls === 'open' ? safe(label) + icon('go', 14) : icon(symbol, 16) + safe(label)}</a>`;
 }
 function row(p) {
@@ -347,7 +467,6 @@ function render() {
   if (!data) return;
   if (!folder(view) && !names[view]) view = 'all';
   pop.hidden = true;
-  sidebar();
   $('#version').textContent = data.appVersion ? 'v' + data.appVersion : '';
   $('#undo').disabled = !data.canUndo;
   $('#redo').disabled = !data.canRedo;
@@ -376,6 +495,7 @@ function render() {
     visible.sort((a, b) =>
       trail(a.parent).localeCompare(trail(b.parent), document.documentElement.lang, { numeric: true })
     );
+  sidebar();
   const local = visible.filter((p) => p.kind === 'local').length,
     cloud = visible.filter((p) => p.kind === 'chatgpt').length,
     other = visible.length - local - cloud;
@@ -613,6 +733,7 @@ function projectDialog(dest) {
         if (!(await change(action, t(fresh ? 'projectCreated' : 'linked')))) return;
         const id = data.linkedId;
         navigate(parent || 'inbox');
+        revealInTree(id);
         const added = $('.entry[data-item="' + id + '"]');
         added?.scrollIntoView({ block: 'nearest' });
         added?.classList.add('recent');
@@ -841,19 +962,32 @@ function tools() {
 const actionMap = {
   rail: () => document.body.classList.toggle('nav'),
   nav: (id) => navigate(id),
-  toggle: (id) => {
-    if (collapsed.has(id)) collapsed.delete(id);
-    else collapsed.add(id);
+  leaves: () => {
+    showProjects = !showProjects;
     sidebar();
     remember();
   },
-  fold: () => {
-    const parents = folders()
-      .filter((f) => child(f.id).length)
-      .map((f) => f.id);
-    collapsed = new Set(parents.some((id) => collapsed.has(id)) ? [] : parents);
+  toggle: (id) => {
+    const folded = q ? filteredFolds : collapsed;
+    if (folded.has(id)) folded.delete(id);
+    else folded.add(id);
     sidebar();
-    remember();
+    railContainer
+      .querySelector('[data-act="toggle"][data-id="' + CSS.escape(id) + '"]')
+      ?.focus({ preventScroll: true });
+    if (!q) remember();
+  },
+  fold: () => {
+    const { byParent } = railContents();
+    const parents = folders()
+      .map((f) => f.id)
+      .filter((id) => byParent.has(id));
+    const folded = q ? filteredFolds : collapsed;
+    const next = new Set(parents.some((id) => folded.has(id)) ? [] : parents);
+    if (q) filteredFolds = next;
+    else collapsed = next;
+    sidebar();
+    if (!q) remember();
   },
   newHere: () => createAt(q ? '' : parent()),
   create: (id) => createAt(id),
@@ -1060,6 +1194,8 @@ $('#backup').onchange = async (e) => {
 query.oninput = () => {
   if (!data) return;
   q = query.value.trim().toLowerCase();
+  filteredFolds.clear();
+  railContainer.scrollTop = 0;
   selected.clear();
   render();
   $('#scroll').scrollTop = 0;
@@ -1136,7 +1272,8 @@ function installInFrameDrag() {
   document.addEventListener('pointerdown', (e) => {
     blockUntil = 0;
     if (!e.isPrimary || e.button !== 0 || e.pointerType === 'touch' || busy || dialog.open) return;
-    if (e.target.closest('a,input,button:not(.cardlink):not(.navgo):not(.place)')) return;
+    if (e.target.closest('a:not(.leaf-link),input,button:not(.cardlink):not(.navgo):not(.place)'))
+      return;
     const src = e.target.closest('[data-drag]');
     if (src) start = { src, id: e.pointerId, x: e.clientX, y: e.clientY };
   });
@@ -1206,7 +1343,7 @@ document.addEventListener('dragstart', (e) => {
     return;
   }
   const item = e.target.closest('[data-drag]');
-  if (!item || e.target.closest('a')) {
+  if (!item || e.target.closest('a:not(.leaf-link)')) {
     e.preventDefault();
     return;
   }
